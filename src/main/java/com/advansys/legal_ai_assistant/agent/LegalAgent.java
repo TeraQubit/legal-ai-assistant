@@ -1,0 +1,25 @@
+package com.advansys.legal_ai_assistant.agent;
+
+import org.springframework.ai.chat.messages.Message;
+import reactor.core.publisher.Flux;
+
+import java.util.List;
+
+public interface LegalAgent {
+
+    AgentType getAgentType();
+
+    String getSystemPrompt();
+
+    AgentResponse process(String userInput, List<Message> conversationHistory);
+
+    Flux<String> processStream(String userInput, List<Message> conversationHistory);
+
+    default String getName() {
+        return getAgentType().getDisplayName();
+    }
+
+    default String getDescription() {
+        return getAgentType().getDescription();
+    }
+}
