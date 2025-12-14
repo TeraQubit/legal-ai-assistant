@@ -27,15 +27,18 @@ public class AgentOrchestratorService {
     private final OrchestratorWorkersWorkflow orchestratorWorkflow;
     private final Map<AgentType, LegalAgent> agents;
     private final ChatMemory chatMemory;
+    private final LegalFieldValidator legalFieldValidator;
 
     public AgentOrchestratorService(
             RoutingWorkflow routingWorkflow,
             OrchestratorWorkersWorkflow orchestratorWorkflow,
             List<LegalAgent> agentList,
-            ChatMemory chatMemory) {
+            ChatMemory chatMemory,
+            LegalFieldValidator legalFieldValidator) {
         this.routingWorkflow = routingWorkflow;
         this.orchestratorWorkflow = orchestratorWorkflow;
         this.chatMemory = chatMemory;
+        this.legalFieldValidator = legalFieldValidator;
 
         this.agents = agentList.stream()
             .collect(Collectors.toMap(LegalAgent::getAgentType, agent -> agent));
@@ -45,6 +48,13 @@ public class AgentOrchestratorService {
 
     public AgentResponse processRequest(String sessionId, String userInput) {
         log.info("Processing request for session {}: {}", sessionId, truncate(userInput, 100));
+
+        // Validate if the question is legal-related
+        if (!legalFieldValidator.isLegalQuestion(userInput)) {
+            log.info("Non-legal question detected, rejecting request");
+            String rejectionMessage = legalFieldValidator.getNonLegalResponseMessage();
+            return AgentResponse.error(rejectionMessage, AgentType.GENERAL_LEGAL);
+        }
 
         // Save user message to memory
         chatMemory.add(sessionId, List.of(new UserMessage(userInput)));
@@ -95,6 +105,13 @@ public class AgentOrchestratorService {
 
     public Flux<String> streamRequest(String sessionId, String userInput) {
         log.info("Streaming request for session {}: {}", sessionId, truncate(userInput, 100));
+
+        // Validate if the question is legal-related
+        if (!legalFieldValidator.isLegalQuestion(userInput)) {
+            log.info("Non-legal question detected, rejecting streaming request");
+            String rejectionMessage = legalFieldValidator.getNonLegalResponseMessage();
+            return Flux.just(rejectionMessage);
+        }
 
         // Save user message to memory
         chatMemory.add(sessionId, List.of(new UserMessage(userInput)));

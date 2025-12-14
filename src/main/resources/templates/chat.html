@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Legal AI Assistant</title>
+    <link rel="stylesheet" th:href="@{/css/chat.css}">
+</head>
+<body>
+    <div class="chat-container">
+        <div class="header">
+            <h1>Legal AI Assistant</h1>
+            <div class="agent-indicator" id="agent-indicator">
+                <span id="agent-text">Ready</span>
+            </div>
+        </div>
+
+        <div class="messages" id="messages">
+            <div class="message assistant">
+                <div class="message-content">
+                    <strong>Legal AI Assistant</strong>
+                    <p>Hello! I'm your AI Legal Assistant powered by a multi-agent system.</p>
+                    <p>I can help you with:</p>
+                    <ul>
+                        <li><strong>Legal Research</strong> - Case law, statutes, and precedents</li>
+                        <li><strong>Contract Analysis</strong> - Review and analyze agreements</li>
+                        <li><strong>Document Drafting</strong> - Create legal documents</li>
+                        <li><strong>General Legal Questions</strong> - Explanations and guidance</li>
+                    </ul>
+                    <p>How can I assist you today?</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="input-container">
+            <textarea
+                id="message-input"
+                placeholder="Type your legal question here..."
+                rows="3"></textarea>
+            <button id="send-button">Send</button>
+        </div>
+    </div>
+
+    <script th:src="@{/js/chat.js}"></script>
+</body>
+</html>
