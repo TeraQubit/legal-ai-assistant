@@ -54,17 +54,28 @@ public abstract class AbstractLegalAgent implements LegalAgent {
         List<Message> messages = buildMessages(userInput, conversationHistory);
         Prompt prompt = new Prompt(messages);
 
+        StringBuilder fullResponse = new StringBuilder();
+
         return chatModel.stream(prompt)
             .doOnSubscribe(s -> log.debug("[{}] Stream subscription started", getName()))
             .map(response -> {
                 if (response.getResult() != null && response.getResult().getOutput() != null) {
                     String content = response.getResult().getOutput().getText();
+                    if (content != null && !content.isEmpty()) {
+                        log.debug("[{}] LLM chunk: [{}]", getName(), content);
+                        fullResponse.append(content);
+                    }
                     return content != null ? content : "";
                 }
                 return "";
             })
             .doOnError(e -> log.error("[{}] Stream error: {}", getName(), e.getMessage(), e))
-            .doOnComplete(() -> log.info("[{}] Stream completed", getName()));
+            .doOnComplete(() -> {
+                log.info("[{}] Stream completed", getName());
+                log.info("[{}] ========== FULL LLM RESPONSE ==========", getName());
+                log.info("[{}] {}", getName(), fullResponse.toString());
+                log.info("[{}] =========================================", getName());
+            });
     }
 
     protected List<Message> buildMessages(String userInput, List<Message> conversationHistory) {
