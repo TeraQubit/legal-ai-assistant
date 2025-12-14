@@ -36,10 +36,10 @@ public class ChatController {
         }
 
         return orchestratorService.streamRequest(request.sessionId(), request.message())
-            .map(chunk -> "data: " + escapeJson(chunk) + "\n\n")
+            .map(chunk -> "data: " + chunk + "\n\n")
             .concatWith(Flux.just("data: [DONE]\n\n"))
             .doOnError(error -> log.error("Error in stream", error))
-            .onErrorResume(error -> Flux.just("data: {\"error\":\"" + escapeJson(error.getMessage()) + "\"}\n\n"));
+            .onErrorResume(error -> Flux.just("data: Error: " + error.getMessage() + "\n\n"));
     }
 
     @PostMapping("/api/chat/route")
