@@ -6,6 +6,7 @@ import com.advansys.legal_ai_assistant.service.AgentOrchestratorService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
+import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
 import reactor.core.publisher.Flux;
@@ -29,17 +30,19 @@ public class ChatController {
     @PostMapping(value = "/api/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     @ResponseBody
     public Flux<String> streamChat(@RequestBody ChatRequest request) {
-        log.info("Streaming chat request from session: {}", request.sessionId());
+        log.info("[CONTROLLER] Streaming chat request from session: {}", request.sessionId());
 
         if (request.message() == null || request.message().trim().isEmpty()) {
-            return Flux.just("data: {\"error\":\"Message cannot be empty\"}\n\n");
+            return Flux.just("{\"error\":\"Message cannot be empty\"}");
         }
 
         return orchestratorService.streamRequest(request.sessionId(), request.message())
-            .map(chunk -> "data: " + chunk + "\n\n")
-            .concatWith(Flux.just("data: [DONE]\n\n"))
-            .doOnError(error -> log.error("Error in stream", error))
-            .onErrorResume(error -> Flux.just("data: Error: " + error.getMessage() + "\n\n"));
+            .doOnSubscribe(s -> log.info("[CONTROLLER] Subscribed to orchestrator stream"))
+            .doOnNext(chunk -> log.info("[CONTROLLER] Received chunk from orchestrator: [{}]", chunk))
+            .concatWith(Flux.just("[DONE]"))
+            .doOnComplete(() -> log.info("[CONTROLLER] Stream completed, sent [DONE]"))
+            .doOnError(error -> log.error("[CONTROLLER] Error in stream", error))
+            .onErrorResume(error -> Flux.just("Error: " + error.getMessage()));
     }
 
     @PostMapping("/api/chat/route")

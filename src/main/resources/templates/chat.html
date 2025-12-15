@@ -5,29 +5,50 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Legal AI Assistant</title>
     <link rel="stylesheet" th:href="@{/css/chat.css}">
+    <!-- Markdown rendering library -->
+    <script src="https://cdn.jsdelivr.net/npm/marked@11.1.1/marked.min.js"></script>
+    <!-- Code syntax highlighting -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
 </head>
 <body>
     <div class="chat-container">
         <div class="header">
-            <h1>Legal AI Assistant</h1>
-            <div class="agent-indicator" id="agent-indicator">
-                <span id="agent-text">Ready</span>
+            <div class="header-left">
+                <h1>Legal AI Assistant</h1>
+                <div class="agent-indicator" id="agent-indicator">
+                    <span class="status-dot"></span>
+                    <span id="agent-text">Ready</span>
+                </div>
+            </div>
+            <div class="header-actions">
+                <button id="clear-chat-button" class="icon-button" title="Clear conversation">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polyline points="3 6 5 6 21 6"></polyline>
+                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                    </svg>
+                </button>
             </div>
         </div>
 
         <div class="messages" id="messages">
             <div class="message assistant">
                 <div class="message-content">
-                    <strong>Legal AI Assistant</strong>
-                    <p>Hello! I'm your AI Legal Assistant powered by a multi-agent system.</p>
-                    <p>I can help you with:</p>
-                    <ul>
-                        <li><strong>Legal Research</strong> - Case law, statutes, and precedents</li>
-                        <li><strong>Contract Analysis</strong> - Review and analyze agreements</li>
-                        <li><strong>Document Drafting</strong> - Create legal documents</li>
-                        <li><strong>General Legal Questions</strong> - Explanations and guidance</li>
-                    </ul>
-                    <p>How can I assist you today?</p>
+                    <div class="message-header">
+                        <strong>Legal AI Assistant</strong>
+                        <span class="timestamp"></span>
+                    </div>
+                    <div class="message-body">
+                        <p>Hello! I'm your AI Legal Assistant powered by a multi-agent system.</p>
+                        <p>I can help you with:</p>
+                        <ul>
+                            <li><strong>Legal Research</strong> - Case law, statutes, and precedents</li>
+                            <li><strong>Contract Analysis</strong> - Review and analyze agreements</li>
+                            <li><strong>Document Drafting</strong> - Create legal documents</li>
+                            <li><strong>General Legal Questions</strong> - Explanations and guidance</li>
+                        </ul>
+                        <p>How can I assist you today?</p>
+                    </div>
                 </div>
             </div>
         </div>
@@ -35,12 +56,24 @@
         <div class="input-container">
             <textarea
                 id="message-input"
-                placeholder="Type your legal question here..."
-                rows="3"></textarea>
-            <button id="send-button">Send</button>
+                placeholder="Type your legal question here... (Shift+Enter for new line)"
+                rows="3"
+                maxlength="4000"></textarea>
+            <div class="input-actions">
+                <div class="char-counter">
+                    <span id="char-count">0</span>/4000
+                </div>
+                <button id="send-button">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="22" y1="2" x2="11" y2="13"></line>
+                        <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                    </svg>
+                    Send
+                </button>
+            </div>
         </div>
     </div>
 
-    <script th:src="@{/js/chat.js}"></script>
+    <script th:src="@{/js/chat.js(v=2)}"></script>
 </body>
 </html>

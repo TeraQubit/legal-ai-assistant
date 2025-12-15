@@ -118,18 +118,20 @@ public class AgentOrchestratorService {
         final AgentType finalAgentType = agent.getAgentType();
 
         return agent.processStream(userInput, historyWithoutCurrent)
+            .doOnSubscribe(s -> log.info("[ORCHESTRATOR] Stream subscribed for session: {}", sessionId))
             .doOnNext(chunk -> {
+                log.info("[ORCHESTRATOR] Emitting chunk for session {}: [{}]", sessionId, chunk);
                 if (chunk != null) {
                     responseBuilder.append(chunk);
                 }
             })
             .doOnComplete(() -> {
                 String finalResponse = responseBuilder.toString();
-                log.info("Stream complete for session {}. Agent: {}, Length: {}",
+                log.info("[ORCHESTRATOR] Stream complete for session {}. Agent: {}, Length: {}",
                     sessionId, finalAgentType, finalResponse.length());
                 chatMemory.add(sessionId, List.of(new AssistantMessage(finalResponse)));
             })
-            .doOnError(e -> log.error("Stream error for session {}: {}", sessionId, e.getMessage()));
+            .doOnError(e -> log.error("[ORCHESTRATOR] Stream error for session {}: {}", sessionId, e.getMessage()));
     }
 
     public AgentType getRouteForQuery(String userInput) {
