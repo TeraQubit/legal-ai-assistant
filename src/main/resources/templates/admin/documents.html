@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document Management - Legal AI Assistant</title>
+    <link rel="stylesheet" th:href="@{/css/admin.css}">
+</head>
+<body>
+    <div class="admin-container">
+        <header class="admin-header">
+            <h1>Legal Document Management</h1>
+            <p class="subtitle">Upload and manage KSA investment law documents for the AI knowledge base</p>
+            <a href="/" class="back-link">Back to Chat</a>
+        </header>
+
+        <main class="admin-content">
+            <!-- Upload Section -->
+            <section class="upload-section">
+                <h2>Upload New Document</h2>
+                <form id="upload-form" enctype="multipart/form-data">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label for="file">Document File</label>
+                            <input type="file" id="file" name="file"
+                                   accept=".pdf,.docx,.doc,.txt" required>
+                            <small>Supported formats: PDF, DOCX, DOC, TXT (max 50MB)</small>
+                        </div>
+                        <div class="form-group">
+                            <label for="documentType">Document Type</label>
+                            <select id="documentType" name="documentType">
+                                <option th:each="type : ${documentTypes}"
+                                        th:value="${type.name()}"
+                                        th:text="${type.displayName}"></option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label for="title">Title (optional)</label>
+                        <input type="text" id="title" name="title"
+                               placeholder="Enter document title or leave blank to use filename">
+                    </div>
+                    <div class="form-group">
+                        <label for="description">Description (optional)</label>
+                        <textarea id="description" name="description" rows="2"
+                                  placeholder="Brief description of the document content"></textarea>
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" id="upload-btn" class="btn-primary">
+                            <span class="btn-text">Upload Document</span>
+                            <span class="btn-loading" style="display: none;">Uploading...</span>
+                        </button>
+                    </div>
+                    <div id="upload-progress" class="progress-container" style="display: none;">
+                        <div class="progress-bar">
+                            <div class="progress-fill"></div>
+                        </div>
+                        <span class="progress-text">Processing...</span>
+                    </div>
+                    <div id="upload-status" class="status-message"></div>
+                </form>
+            </section>
+
+            <!-- Documents List -->
+            <section class="documents-section">
+                <h2>Uploaded Documents
+                    <span class="document-count" th:text="${#lists.size(documents)}"></span>
+                </h2>
+
+                <div th:if="${#lists.isEmpty(documents)}" class="empty-state">
+                    <div class="empty-icon">📄</div>
+                    <p>No documents uploaded yet.</p>
+                    <p>Upload your first KSA investment law document above to get started.</p>
+                </div>
+
+                <div th:unless="${#lists.isEmpty(documents)}" class="documents-list" id="documents-list">
+                    <table class="documents-table">
+                        <thead>
+                            <tr>
+                                <th>Title</th>
+                                <th>Type</th>
+                                <th>Status</th>
+                                <th>Chunks</th>
+                                <th>Size</th>
+                                <th>Uploaded</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr th:each="doc : ${documents}" th:id="'doc-' + ${doc.id}">
+                                <td class="doc-title">
+                                    <span th:text="${doc.title ?: doc.originalFileName}"></span>
+                                </td>
+                                <td>
+                                    <span class="type-badge"
+                                          th:text="${doc.documentType?.displayName ?: 'Other'}"></span>
+                                </td>
+                                <td>
+                                    <span th:class="'status-badge status-' + ${doc.status.name().toLowerCase()}"
+                                          th:text="${doc.status.name()}"></span>
+                                </td>
+                                <td th:text="${doc.chunkCount ?: '-'}"></td>
+                                <td th:text="${doc.fileSize != null ? (#numbers.formatDecimal(doc.fileSize / 1024.0, 1, 1) + ' KB') : '-'}"></td>
+                                <td th:text="${#temporals.format(doc.uploadedAt, 'yyyy-MM-dd HH:mm')}"></td>
+                                <td class="actions-cell">
+                                    <button class="btn-icon btn-delete"
+                                            th:data-id="${doc.id}"
+                                            th:data-name="${doc.title ?: doc.originalFileName}"
+                                            title="Delete document">
+                                        🗑️
+                                    </button>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </main>
+
+        <footer class="admin-footer">
+            <p>Legal AI Assistant - Document Management</p>
+        </footer>
+    </div>
+
+    <!-- Delete Confirmation Modal -->
+    <div id="delete-modal" class="modal" style="display: none;">
+        <div class="modal-content">
+            <h3>Confirm Deletion</h3>
+            <p>Are you sure you want to delete "<span id="delete-doc-name"></span>"?</p>
+            <p class="warning">This will also remove all associated embeddings from the knowledge base.</p>
+            <div class="modal-actions">
+                <button id="cancel-delete" class="btn-secondary">Cancel</button>
+                <button id="confirm-delete" class="btn-danger">Delete</button>
+            </div>
+        </div>
+    </div>
+
+    <script th:src="@{/js/admin-documents.js}"></script>
+</body>
+</html>
