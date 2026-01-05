@@ -10,6 +10,14 @@ class ChatApp {
         this.sessionId = this.getOrCreateSessionId();
         this.currentAssistantMessage = null;
 
+        // File upload elements
+        this.fileInput = document.getElementById('file-input');
+        this.attachButton = document.getElementById('attach-button');
+        this.uploadedFilesContainer = document.getElementById('uploaded-files');
+        this.inputContainer = document.getElementById('input-container');
+        this.dragOverlay = document.getElementById('drag-overlay');
+        this.uploadedDocuments = new Map(); // documentId -> {fileName, status}
+
         // Configure marked.js for markdown rendering
         if (typeof marked !== 'undefined') {
             marked.setOptions({
@@ -21,7 +29,9 @@ class ChatApp {
         }
 
         this.init();
+        this.initFileUpload();
         this.loadConversationHistory();
+        this.loadSessionDocuments();
     }
 
     init() {
@@ -52,6 +62,176 @@ class ChatApp {
         });
 
         this.updateCharCounter();
+    }
+
+    initFileUpload() {
+        // Attach button click
+        this.attachButton.addEventListener('click', () => {
+            this.fileInput.click();
+        });
+
+        // File input change
+        this.fileInput.addEventListener('change', (e) => {
+            this.handleFileSelect(e.target.files);
+            this.fileInput.value = ''; // Reset to allow re-selecting same file
+        });
+
+        // Drag and drop
+        this.inputContainer.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            this.dragOverlay.classList.add('active');
+        });
+
+        this.inputContainer.addEventListener('dragleave', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!this.inputContainer.contains(e.relatedTarget)) {
+                this.dragOverlay.classList.remove('active');
+            }
+        });
+
+        this.inputContainer.addEventListener('drop', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            this.dragOverlay.classList.remove('active');
+            this.handleFileSelect(e.dataTransfer.files);
+        });
+    }
+
+    async handleFileSelect(files) {
+        for (const file of files) {
+            // Validate file type
+            const validTypes = ['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/msword', 'text/plain'];
+            if (!validTypes.includes(file.type) && !file.name.match(/\.(pdf|docx?|txt)$/i)) {
+                this.showFileError(file.name, 'Unsupported file type. Please upload PDF, DOCX, or TXT files.');
+                continue;
+            }
+
+            // Validate file size (25MB)
+            if (file.size > 25 * 1024 * 1024) {
+                this.showFileError(file.name, 'File too large. Maximum size is 25MB.');
+                continue;
+            }
+
+            await this.uploadFile(file);
+        }
+    }
+
+    async uploadFile(file) {
+        const tempId = 'temp-' + Date.now();
+        this.addFilePreview(tempId, file.name, 'uploading');
+
+        try {
+            const formData = new FormData();
+            formData.append('file', file);
+            formData.append('sessionId', this.sessionId);
+
+            const response = await fetch('/api/session/documents/upload', {
+                method: 'POST',
+                body: formData
+            });
+
+            const result = await response.json();
+
+            // Remove temp preview
+            this.removeFilePreview(tempId);
+
+            if (response.ok && result.status !== 'FAILED') {
+                this.uploadedDocuments.set(result.documentId, {
+                    fileName: result.fileName,
+                    status: result.status
+                });
+                this.addFilePreview(result.documentId, result.fileName, 'completed');
+                this.showUploadSuccess(result.fileName);
+            } else {
+                this.showFileError(file.name, result.message || 'Upload failed');
+            }
+        } catch (error) {
+            this.removeFilePreview(tempId);
+            this.showFileError(file.name, 'Upload failed: ' + error.message);
+        }
+    }
+
+    addFilePreview(documentId, fileName, status) {
+        const preview = document.createElement('div');
+        preview.className = 'file-preview-item ' + status;
+        preview.dataset.documentId = documentId;
+        preview.innerHTML = `
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                <polyline points="14 2 14 8 20 8"></polyline>
+            </svg>
+            <span class="file-name">${this.escapeHtml(fileName)}</span>
+            ${status === 'uploading' ? '<span class="upload-spinner"></span>' : ''}
+            ${status === 'completed' ? `<button class="remove-file" title="Remove file">&times;</button>` : ''}
+        `;
+
+        if (status === 'completed') {
+            const removeBtn = preview.querySelector('.remove-file');
+            removeBtn.addEventListener('click', () => this.removeDocument(documentId));
+        }
+
+        this.uploadedFilesContainer.appendChild(preview);
+    }
+
+    removeFilePreview(documentId) {
+        const preview = this.uploadedFilesContainer.querySelector(`[data-document-id="${documentId}"]`);
+        if (preview) {
+            preview.remove();
+        }
+    }
+
+    async removeDocument(documentId) {
+        try {
+            await fetch(`/api/session/documents/${this.sessionId}/${documentId}`, {
+                method: 'DELETE'
+            });
+            this.removeFilePreview(documentId);
+            this.uploadedDocuments.delete(documentId);
+        } catch (error) {
+            console.error('Failed to remove document:', error);
+        }
+    }
+
+    async loadSessionDocuments() {
+        try {
+            const response = await fetch(`/api/session/documents/${this.sessionId}`);
+            if (response.ok) {
+                const documents = await response.json();
+                documents.forEach(doc => {
+                    this.uploadedDocuments.set(doc.documentId, {
+                        fileName: doc.fileName,
+                        status: doc.status
+                    });
+                    if (doc.status === 'COMPLETED') {
+                        this.addFilePreview(doc.documentId, doc.fileName, 'completed');
+                    }
+                });
+            }
+        } catch (error) {
+            console.error('Failed to load session documents:', error);
+        }
+    }
+
+    showFileError(fileName, message) {
+        const errorDiv = document.createElement('div');
+        errorDiv.className = 'file-error';
+        errorDiv.innerHTML = `
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="15" y1="9" x2="9" y2="15"></line>
+                <line x1="9" y1="9" x2="15" y2="15"></line>
+            </svg>
+            <span>${this.escapeHtml(fileName)}: ${this.escapeHtml(message)}</span>
+        `;
+        this.uploadedFilesContainer.appendChild(errorDiv);
+        setTimeout(() => errorDiv.remove(), 5000);
+    }
+
+    showUploadSuccess(fileName) {
+        this.updateAgentIndicator(`Uploaded: ${fileName}`, 'success');
+        setTimeout(() => this.updateAgentIndicator('Ready', ''), 3000);
     }
 
     getOrCreateSessionId() {

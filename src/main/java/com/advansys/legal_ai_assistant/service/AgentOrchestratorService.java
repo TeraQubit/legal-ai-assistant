@@ -10,10 +10,12 @@ import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -27,15 +29,18 @@ public class AgentOrchestratorService {
     private final OrchestratorWorkersWorkflow orchestratorWorkflow;
     private final Map<AgentType, LegalAgent> agents;
     private final ChatMemory chatMemory;
+    private final SessionDocumentRetrievalService sessionDocumentRetrievalService;
 
     public AgentOrchestratorService(
             RoutingWorkflow routingWorkflow,
             OrchestratorWorkersWorkflow orchestratorWorkflow,
             List<LegalAgent> agentList,
-            ChatMemory chatMemory) {
+            ChatMemory chatMemory,
+            SessionDocumentRetrievalService sessionDocumentRetrievalService) {
         this.routingWorkflow = routingWorkflow;
         this.orchestratorWorkflow = orchestratorWorkflow;
         this.chatMemory = chatMemory;
+        this.sessionDocumentRetrievalService = sessionDocumentRetrievalService;
 
         this.agents = agentList.stream()
             .collect(Collectors.toMap(LegalAgent::getAgentType, agent -> agent));
@@ -78,7 +83,12 @@ public class AgentOrchestratorService {
 
             // Process with selected agent (exclude current message from history)
             List<Message> historyWithoutCurrent = history.subList(0, Math.max(0, history.size() - 1));
-            AgentResponse response = agent.process(userInput, historyWithoutCurrent);
+
+            // Inject session document context if available
+            List<Message> historyWithSessionContext = injectSessionDocumentContext(
+                sessionId, userInput, historyWithoutCurrent);
+
+            AgentResponse response = agent.process(userInput, historyWithSessionContext);
 
             // Save assistant response to memory
             if (response.success()) {
@@ -114,10 +124,14 @@ public class AgentOrchestratorService {
         // Process with selected agent
         List<Message> historyWithoutCurrent = history.subList(0, Math.max(0, history.size() - 1));
 
+        // Inject session document context if available
+        List<Message> historyWithSessionContext = injectSessionDocumentContext(
+            sessionId, userInput, historyWithoutCurrent);
+
         StringBuilder responseBuilder = new StringBuilder();
         final AgentType finalAgentType = agent.getAgentType();
 
-        return agent.processStream(userInput, historyWithoutCurrent)
+        return agent.processStream(userInput, historyWithSessionContext)
             .doOnSubscribe(s -> log.info("[ORCHESTRATOR] Stream subscribed for session: {}", sessionId))
             .doOnNext(chunk -> {
                 log.info("[ORCHESTRATOR] Emitting chunk for session {}: [{}]", sessionId, chunk);
@@ -150,5 +164,43 @@ public class AgentOrchestratorService {
     private String truncate(String text, int maxLength) {
         if (text == null) return "";
         return text.length() <= maxLength ? text : text.substring(0, maxLength) + "...";
+    }
+
+    /**
+     * Injects session document context into the conversation history if available.
+     * Session documents are user-uploaded files that should be used for context.
+     */
+    private List<Message> injectSessionDocumentContext(
+            String sessionId, String userInput, List<Message> history) {
+
+        // Check if session has uploaded documents
+        if (!sessionDocumentRetrievalService.hasSessionDocuments(sessionId)) {
+            return history;
+        }
+
+        // Retrieve relevant context from session documents
+        String sessionContext = sessionDocumentRetrievalService.retrieveSessionContext(sessionId, userInput);
+
+        if (sessionContext == null || sessionContext.isBlank()) {
+            return history;
+        }
+
+        log.info("Injecting session document context for session '{}' ({} chars)",
+            sessionId, sessionContext.length());
+
+        // Create a new list with session context injected as a system message at the beginning
+        List<Message> messagesWithContext = new ArrayList<>(history.size() + 1);
+
+        // Add session context as a system message first (so it appears before conversation history)
+        messagesWithContext.add(new SystemMessage(
+            "The user has uploaded the following documents for reference. " +
+            "Use this information to provide more accurate and relevant responses:\n\n" +
+            sessionContext
+        ));
+
+        // Add the rest of the conversation history
+        messagesWithContext.addAll(history);
+
+        return messagesWithContext;
     }
 }
