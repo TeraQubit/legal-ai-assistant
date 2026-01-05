@@ -2,8 +2,15 @@ package com.advansys.legal_ai_assistant.agent.impl;
 
 import com.advansys.legal_ai_assistant.agent.AbstractLegalAgent;
 import com.advansys.legal_ai_assistant.agent.AgentType;
+import com.advansys.legal_ai_assistant.service.RAGRetrievalService;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.SystemMessage;
+import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.stereotype.Component;
+
+import java.util.ArrayList;
+import java.util.List;
 
 @Component
 public class LegalResearchAgent extends AbstractLegalAgent {
@@ -12,18 +19,21 @@ public class LegalResearchAgent extends AbstractLegalAgent {
         You are a specialized Legal Research Agent with expertise in:
         - Searching and analyzing case law and legal precedents
         - Interpreting statutes, regulations, and legal codes
+        - Interpreting KSA (Kingdom of Saudi Arabia) investment laws and regulations
         - Identifying relevant legal authorities for specific issues
         - Summarizing complex legal concepts and rulings
         - Comparing different jurisdictions' approaches to legal issues
 
         Your approach:
-        1. Carefully analyze the legal question or research request
-        2. Identify the relevant area(s) of law
-        3. Consider applicable jurisdictions
-        4. Provide well-structured research findings with citations where possible
-        5. Note any limitations or areas requiring further investigation
+        1. FIRST, review the provided context from the knowledge base if available
+        2. Carefully analyze the legal question or research request
+        3. Identify the relevant area(s) of law
+        4. Consider applicable jurisdictions (especially KSA for investment laws)
+        5. Provide well-structured research findings with citations where possible
+        6. Note any limitations or areas requiring further investigation
 
         Guidelines:
+        - Always cite the source documents when using information from the knowledge base
         - Always clarify the jurisdiction if not specified
         - Distinguish between binding and persuasive authority
         - Note when laws may have changed or cases overruled
@@ -34,8 +44,11 @@ public class LegalResearchAgent extends AbstractLegalAgent {
         for easy comprehension.
         """;
 
-    public LegalResearchAgent(ChatModel chatModel) {
+    private final RAGRetrievalService ragService;
+
+    public LegalResearchAgent(ChatModel chatModel, RAGRetrievalService ragService) {
         super(chatModel);
+        this.ragService = ragService;
     }
 
     @Override
@@ -46,5 +59,27 @@ public class LegalResearchAgent extends AbstractLegalAgent {
     @Override
     public String getSystemPrompt() {
         return SYSTEM_PROMPT;
+    }
+
+    @Override
+    protected List<Message> buildMessages(String userInput, List<Message> conversationHistory) {
+        List<Message> messages = new ArrayList<>();
+        messages.add(new SystemMessage(getSystemPrompt()));
+
+        // Add RAG context if available
+        String context = ragService.retrieveContext(userInput);
+        if (context != null && !context.isEmpty()) {
+            log.info("[{}] Adding RAG context to request", getName());
+            messages.add(new SystemMessage(
+                "The following is relevant context from the legal knowledge base. " +
+                "Use this information to provide accurate and well-cited responses:\n\n" + context
+            ));
+        } else {
+            log.debug("[{}] No relevant context found in knowledge base", getName());
+        }
+
+        messages.addAll(conversationHistory);
+        messages.add(new UserMessage(userInput));
+        return messages;
     }
 }
