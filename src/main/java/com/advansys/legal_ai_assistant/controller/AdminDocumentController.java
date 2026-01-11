@@ -1,5 +1,6 @@
 package com.advansys.legal_ai_assistant.controller;
 
+import com.advansys.legal_ai_assistant.dto.BatchUploadResponse;
 import com.advansys.legal_ai_assistant.dto.DocumentResponse;
 import com.advansys.legal_ai_assistant.exception.DocumentNotFoundException;
 import com.advansys.legal_ai_assistant.exception.UnsupportedDocumentTypeException;
@@ -14,6 +15,7 @@ import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -88,6 +90,51 @@ public class AdminDocumentController {
                 "message", e.getMessage()
             ));
         }
+    }
+
+    @PostMapping("/upload/batch")
+    @ResponseBody
+    public ResponseEntity<BatchUploadResponse> uploadMultipleDocuments(
+            @RequestParam("files") MultipartFile[] files,
+            @RequestParam(value = "documentType", required = false) String documentTypeStr) {
+
+        log.info("Batch uploading {} documents", files.length);
+
+        DocumentType documentType = null;
+        if (documentTypeStr != null && !documentTypeStr.isBlank()) {
+            try {
+                documentType = DocumentType.valueOf(documentTypeStr);
+            } catch (IllegalArgumentException e) {
+                documentType = DocumentType.OTHER;
+            }
+        }
+
+        List<DocumentResponse> successful = new ArrayList<>();
+        List<BatchUploadResponse.FailedUpload> failed = new ArrayList<>();
+
+        for (MultipartFile file : files) {
+            try {
+                LegalDocument doc = ingestionService.ingestDocument(file, null, null, documentType);
+                successful.add(DocumentResponse.from(doc));
+                log.info("Successfully uploaded: {}", file.getOriginalFilename());
+            } catch (Exception e) {
+                log.error("Failed to upload {}: {}", file.getOriginalFilename(), e.getMessage());
+                failed.add(new BatchUploadResponse.FailedUpload(
+                    file.getOriginalFilename(),
+                    e.getMessage()
+                ));
+            }
+        }
+
+        BatchUploadResponse response = new BatchUploadResponse(
+            files.length,
+            successful.size(),
+            failed.size(),
+            successful,
+            failed
+        );
+
+        return ResponseEntity.ok(response);
     }
 
     @GetMapping("/api/list")
