@@ -41,27 +41,50 @@ public class SessionDocumentController {
             @RequestParam("file") MultipartFile file,
             @RequestParam("sessionId") String sessionId) {
 
-        log.info("Received document upload request: session='{}', file='{}', size={}",
-            sessionId, file.getOriginalFilename(), file.getSize());
+        log.info("########## DOCUMENT UPLOAD REQUEST RECEIVED ##########");
+        log.info("Endpoint: POST /api/session/documents/upload");
+        log.info("Session ID: {}", sessionId);
+        log.info("File name: {}", file.getOriginalFilename());
+        log.info("Content type: {}", file.getContentType());
+        log.info("File size: {} bytes ({} KB)", file.getSize(), file.getSize() / 1024);
+        log.info("File empty: {}", file.isEmpty());
+
+        long startTime = System.currentTimeMillis();
 
         try {
+            log.info("Starting document ingestion...");
             SessionDocument document = ingestionService.ingestDocument(sessionId, file);
 
+            long duration = System.currentTimeMillis() - startTime;
+            log.info("Document ingestion completed in {}ms", duration);
+            log.info("Document status: {}", document.getStatus());
+            log.info("Document ID: {}", document.getId());
+            log.info("Chunk count: {}", document.getChunkCount());
+
             SessionDocumentUploadResponse response = SessionDocumentUploadResponse.success(document);
+            log.info("Returning success response for document: {}", file.getOriginalFilename());
+            log.info("########## DOCUMENT UPLOAD REQUEST COMPLETE ##########");
             return ResponseEntity.ok(response);
 
         } catch (IllegalArgumentException e) {
-            log.warn("Invalid document upload: {}", e.getMessage());
+            long duration = System.currentTimeMillis() - startTime;
+            log.warn("Invalid document upload ({}ms): {} - {}", duration, e.getClass().getSimpleName(), e.getMessage());
+            log.info("########## DOCUMENT UPLOAD REQUEST FAILED (VALIDATION) ##########");
             return ResponseEntity.badRequest()
                 .body(SessionDocumentUploadResponse.error(file.getOriginalFilename(), e.getMessage()));
 
         } catch (IllegalStateException e) {
-            log.warn("Document upload rejected: {}", e.getMessage());
+            long duration = System.currentTimeMillis() - startTime;
+            log.warn("Document upload rejected ({}ms): {} - {}", duration, e.getClass().getSimpleName(), e.getMessage());
+            log.info("########## DOCUMENT UPLOAD REQUEST REJECTED ##########");
             return ResponseEntity.badRequest()
                 .body(SessionDocumentUploadResponse.error(file.getOriginalFilename(), e.getMessage()));
 
         } catch (Exception e) {
-            log.error("Error uploading document: {}", e.getMessage(), e);
+            long duration = System.currentTimeMillis() - startTime;
+            log.error("Error uploading document ({}ms): {} - {}", duration, e.getClass().getSimpleName(), e.getMessage());
+            log.error("Stack trace:", e);
+            log.info("########## DOCUMENT UPLOAD REQUEST FAILED (ERROR) ##########");
             return ResponseEntity.internalServerError()
                 .body(SessionDocumentUploadResponse.error(file.getOriginalFilename(), e.getMessage()));
         }
@@ -77,12 +100,24 @@ public class SessionDocumentController {
     public ResponseEntity<List<SessionDocumentInfo>> getSessionDocuments(
             @PathVariable String sessionId) {
 
+        log.info("########## GET SESSION DOCUMENTS REQUEST ##########");
+        log.info("Endpoint: GET /api/session/documents/{}", sessionId);
+        log.info("Session ID: {}", sessionId);
+
         List<SessionDocument> documents = ingestionService.getSessionDocuments(sessionId);
+
+        log.info("Found {} documents for session '{}'", documents.size(), sessionId);
+        for (SessionDocument doc : documents) {
+            log.debug("  - {} (ID: {}, status: {}, chunks: {})",
+                doc.getOriginalFileName(), doc.getId(), doc.getStatus(), doc.getChunkCount());
+        }
 
         List<SessionDocumentInfo> response = documents.stream()
             .map(SessionDocumentInfo::from)
             .collect(Collectors.toList());
 
+        log.info("Returning {} document info records", response.size());
+        log.info("########## GET SESSION DOCUMENTS COMPLETE ##########");
         return ResponseEntity.ok(response);
     }
 
@@ -97,13 +132,24 @@ public class SessionDocumentController {
             @PathVariable String sessionId,
             @PathVariable String documentId) {
 
-        log.info("Deleting document: session='{}', doc='{}'", sessionId, documentId);
+        log.info("########## DELETE DOCUMENT REQUEST ##########");
+        log.info("Endpoint: DELETE /api/session/documents/{}/{}", sessionId, documentId);
+        log.info("Session ID: {}", sessionId);
+        log.info("Document ID: {}", documentId);
+
+        long startTime = System.currentTimeMillis();
 
         try {
             ingestionService.deleteDocument(sessionId, documentId);
+            long duration = System.currentTimeMillis() - startTime;
+            log.info("Document deleted successfully in {}ms", duration);
+            log.info("########## DELETE DOCUMENT COMPLETE ##########");
             return ResponseEntity.noContent().build();
         } catch (Exception e) {
-            log.error("Error deleting document: {}", e.getMessage(), e);
+            long duration = System.currentTimeMillis() - startTime;
+            log.error("Error deleting document ({}ms): {} - {}", duration, e.getClass().getSimpleName(), e.getMessage());
+            log.error("Stack trace:", e);
+            log.info("########## DELETE DOCUMENT FAILED ##########");
             return ResponseEntity.internalServerError().build();
         }
     }
@@ -117,13 +163,24 @@ public class SessionDocumentController {
     public ResponseEntity<Void> clearSessionDocuments(
             @PathVariable String sessionId) {
 
-        log.info("Clearing all documents for session '{}'", sessionId);
+        log.info("########## CLEAR SESSION DOCUMENTS REQUEST ##########");
+        log.info("Endpoint: DELETE /api/session/documents/{}", sessionId);
+        log.info("Session ID: {}", sessionId);
+
+        long startTime = System.currentTimeMillis();
 
         try {
             ingestionService.clearSessionDocuments(sessionId);
+            long duration = System.currentTimeMillis() - startTime;
+            log.info("Session documents cleared successfully in {}ms", duration);
+            log.info("########## CLEAR SESSION DOCUMENTS COMPLETE ##########");
             return ResponseEntity.noContent().build();
         } catch (Exception e) {
-            log.error("Error clearing session documents: {}", e.getMessage(), e);
+            long duration = System.currentTimeMillis() - startTime;
+            log.error("Error clearing session documents ({}ms): {} - {}",
+                duration, e.getClass().getSimpleName(), e.getMessage());
+            log.error("Stack trace:", e);
+            log.info("########## CLEAR SESSION DOCUMENTS FAILED ##########");
             return ResponseEntity.internalServerError().build();
         }
     }

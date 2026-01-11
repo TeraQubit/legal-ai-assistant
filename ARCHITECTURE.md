@@ -13,9 +13,10 @@
 9. [Agent System](#9-agent-system)
 10. [Workflow Orchestration](#10-workflow-orchestration)
 11. [Data Persistence Layer](#11-data-persistence-layer)
-12. [API Reference](#12-api-reference)
-13. [Configuration](#13-configuration)
-14. [Technology Stack](#14-technology-stack)
+12. [Session Document Upload System](#12-session-document-upload-system)
+13. [API Reference](#13-api-reference)
+14. [Configuration](#14-configuration)
+15. [Technology Stack](#15-technology-stack)
 
 ---
 
@@ -1093,9 +1094,514 @@ CREATE TABLE chat_messages (
 
 ---
 
-## 12. API Reference
+## 12. Session Document Upload System
 
-### 12.1 Stream Chat
+The Session Document Upload System enables users to upload documents during a chat session that can be used as context for AI responses. Documents are stored temporarily (session-scoped) and are automatically cleaned up when sessions expire.
+
+### 12.1 System Overview
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                    SESSION DOCUMENT UPLOAD ARCHITECTURE                      │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+  ┌─────────────────────────────────────────────────────────────────────────┐
+  │                              USER INTERFACE                              │
+  │                                                                          │
+  │   ┌──────────────────────┐    ┌────────────────────────────────────┐    │
+  │   │  Document Upload     │    │         Chat Interface              │    │
+  │   │  (Drag & Drop/Browse)│    │   (Uses uploaded docs as context)  │    │
+  │   └──────────┬───────────┘    └────────────────┬───────────────────┘    │
+  └──────────────┼─────────────────────────────────┼────────────────────────┘
+                 │                                 │
+                 ▼                                 ▼
+  ┌─────────────────────────────────────────────────────────────────────────┐
+  │                              API LAYER                                   │
+  │                                                                          │
+  │   ┌────────────────────────────┐    ┌────────────────────────────────┐  │
+  │   │ SessionDocumentController  │    │       ChatController           │  │
+  │   │ POST /api/session/docs     │    │  (retrieves session context)   │  │
+  │   └────────────┬───────────────┘    └───────────────┬────────────────┘  │
+  └────────────────┼────────────────────────────────────┼────────────────────┘
+                   │                                    │
+                   ▼                                    ▼
+  ┌─────────────────────────────────────────────────────────────────────────┐
+  │                           SERVICE LAYER                                  │
+  │                                                                          │
+  │   ┌──────────────────────────────┐   ┌────────────────────────────────┐ │
+  │   │SessionDocumentIngestionService│   │SessionDocumentRetrievalService │ │
+  │   │  - File validation           │   │  - Query embedding generation  │ │
+  │   │  - Text extraction           │   │  - Cosine similarity search    │ │
+  │   │  - Chunking                  │   │  - Context formatting          │ │
+  │   │  - Embedding generation      │   │                                │ │
+  │   └───────────────┬──────────────┘   └──────────────┬─────────────────┘ │
+  │                   │                                 │                    │
+  │   ┌───────────────┼─────────────────────────────────┼───────────────────┐│
+  │   │               ▼                                 ▼                   ││
+  │   │         ┌──────────────────────────────────────────┐                ││
+  │   │         │          SessionDocumentStore            │                ││
+  │   │         │   (In-Memory ConcurrentHashMap Storage)  │                ││
+  │   │         │   - Session → Documents mapping          │                ││
+  │   │         │   - Session → Chunks mapping             │                ││
+  │   │         └──────────────────────────────────────────┘                ││
+  │   └─────────────────────────────────────────────────────────────────────┘│
+  │                                                                          │
+  │   ┌────────────────────────────┐   ┌────────────────────────────────┐   │
+  │   │SessionDocumentStorageService│   │SessionDocumentCleanupService  │   │
+  │   │  - File system operations  │   │  - Scheduled cleanup (30 min) │   │
+  │   │  - Session-based folders   │   │  - Orphan session removal     │   │
+  │   └────────────────────────────┘   └────────────────────────────────┘   │
+  └─────────────────────────────────────────────────────────────────────────┘
+                   │
+                   ▼
+  ┌─────────────────────────────────────────────────────────────────────────┐
+  │                         EXTERNAL SERVICES                                │
+  │                                                                          │
+  │   ┌────────────────────────────┐   ┌────────────────────────────────┐   │
+  │   │      HybridOCRService      │   │       EmbeddingModel           │   │
+  │   │  - Apache Tika (PDF/DOCX)  │   │   (OpenAI text-embedding)      │   │
+  │   │  - Text extraction         │   │   - Vector generation          │   │
+  │   └────────────────────────────┘   └────────────────────────────────┘   │
+  └─────────────────────────────────────────────────────────────────────────┘
+```
+
+### 12.2 Component Responsibilities
+
+| Component | Responsibility |
+|-----------|----------------|
+| **SessionDocumentController** | REST API endpoints for upload, list, delete operations |
+| **SessionDocumentIngestionService** | Orchestrates document processing pipeline: validation, storage, text extraction, chunking, embedding |
+| **SessionDocumentRetrievalService** | Retrieves relevant context from session documents using vector similarity search |
+| **SessionDocumentStore** | Thread-safe in-memory storage for documents and chunks using ConcurrentHashMap |
+| **SessionDocumentStorageService** | File system operations - stores files in session-specific subdirectories |
+| **SessionDocumentCleanupService** | Scheduled cleanup of expired sessions (default: 2 hours) |
+
+### 12.3 Class Diagram
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                       SESSION DOCUMENT CLASS HIERARCHY                       │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────┐
+│                      SessionDocument                             │
+├─────────────────────────────────────────────────────────────────┤
+│ - id: String (UUID)                                              │
+│ - sessionId: String                                              │
+│ - originalFileName: String                                       │
+│ - contentType: String                                            │
+│ - fileSize: long                                                 │
+│ - extractedText: String                                          │
+│ - chunks: List<SessionDocumentChunk>                             │
+│ - status: ProcessingStatus                                       │
+│ - uploadedAt: LocalDateTime                                      │
+│ - processedAt: LocalDateTime                                     │
+│ - errorMessage: String                                           │
+│ - storedFileName: String                                         │
+├─────────────────────────────────────────────────────────────────┤
+│ + markAsProcessing(): void                                       │
+│ + markAsCompleted(): void                                        │
+│ + markAsFailed(errorMessage: String): void                       │
+│ + getChunkCount(): int                                           │
+└─────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────┐
+│                    SessionDocumentChunk                          │
+├─────────────────────────────────────────────────────────────────┤
+│ - id: String (UUID)                                              │
+│ - documentId: String                                             │
+│ - sessionId: String                                              │
+│ - chunkIndex: int                                                │
+│ - text: String                                                   │
+│ - embedding: float[]                                             │
+│ - metadata: Map<String, Object>                                  │
+├─────────────────────────────────────────────────────────────────┤
+│ + hasEmbedding(): boolean                                        │
+│ + addMetadata(key: String, value: Object): void                  │
+└─────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────┐
+│                      <<enumeration>>                             │
+│                     ProcessingStatus                             │
+├─────────────────────────────────────────────────────────────────┤
+│ PENDING                                                          │
+│ PROCESSING                                                       │
+│ COMPLETED                                                        │
+│ FAILED                                                           │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+### 12.4 Service Layer Classes
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│               SessionDocumentIngestionService                    │
+├─────────────────────────────────────────────────────────────────┤
+│ - documentStore: SessionDocumentStore                            │
+│ - storageService: SessionDocumentStorageService                  │
+│ - hybridOCRService: HybridOCRService                             │
+│ - chunkingService: ChunkingService                               │
+│ - embeddingModel: EmbeddingModel                                 │
+│ - maxDocsPerSession: int (default: 5)                            │
+│ - maxFileSize: long (default: 25MB)                              │
+├─────────────────────────────────────────────────────────────────┤
+│ + ingestDocument(sessionId, file): SessionDocument               │
+│ + deleteDocument(sessionId, documentId): void                    │
+│ + getSessionDocuments(sessionId): List<SessionDocument>          │
+│ + clearSessionDocuments(sessionId): void                         │
+│ + isSupportedFileType(contentType): boolean                      │
+│ - validateFile(file, sessionId): void                            │
+│ - chunkDocument(document, text): List<Document>                  │
+│ - createChunkWithEmbedding(doc, sessionId, idx, text): Chunk     │
+└─────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────┐
+│               SessionDocumentRetrievalService                    │
+├─────────────────────────────────────────────────────────────────┤
+│ - documentStore: SessionDocumentStore                            │
+│ - embeddingModel: EmbeddingModel                                 │
+│ - topK: int (default: 5)                                         │
+│ - similarityThreshold: double (default: 0.7)                     │
+├─────────────────────────────────────────────────────────────────┤
+│ + retrieveSessionContext(sessionId, query): String               │
+│ + hasSessionDocuments(sessionId): boolean                        │
+│ + getSessionDocuments(sessionId): List<SessionDocument>          │
+│ + getSessionChunkCount(sessionId): int                           │
+│ - cosineSimilarity(a: float[], b: float[]): double               │
+│ - formatContext(scoredChunks: List<ScoredChunk>): String         │
+└─────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────┐
+│                   SessionDocumentStore                           │
+├─────────────────────────────────────────────────────────────────┤
+│ - sessionDocuments: ConcurrentHashMap<String, List<Document>>    │
+│ - sessionChunks: ConcurrentHashMap<String, List<Chunk>>          │
+├─────────────────────────────────────────────────────────────────┤
+│ + addDocument(sessionId, document): void                         │
+│ + getDocuments(sessionId): List<SessionDocument>                 │
+│ + getDocument(sessionId, documentId): SessionDocument            │
+│ + addChunk(sessionId, chunk): void                               │
+│ + getChunks(sessionId): List<SessionDocumentChunk>               │
+│ + removeSession(sessionId): void                                 │
+│ + removeDocument(sessionId, documentId): void                    │
+│ + hasDocuments(sessionId): boolean                               │
+│ + getDocumentCount(sessionId): int                               │
+│ + updateDocument(sessionId, document): void                      │
+└─────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────┐
+│              SessionDocumentStorageService                       │
+├─────────────────────────────────────────────────────────────────┤
+│ - storageLocation: Path                                          │
+├─────────────────────────────────────────────────────────────────┤
+│ + storeFile(sessionId, file): String                             │
+│ + loadFile(sessionId, fileName): Resource                        │
+│ + deleteFile(sessionId, fileName): void                          │
+│ + deleteSessionFiles(sessionId): void                            │
+│ + getSessionPath(sessionId): Path                                │
+│ + hasFiles(sessionId): boolean                                   │
+└─────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────┐
+│              SessionDocumentCleanupService                       │
+├─────────────────────────────────────────────────────────────────┤
+│ - documentStore: SessionDocumentStore                            │
+│ - storageService: SessionDocumentStorageService                  │
+│ - cleanupIntervalMs: long (default: 30 min)                      │
+├─────────────────────────────────────────────────────────────────┤
+│ + cleanupSession(sessionId): void                                │
+│ + cleanupOrphanedSessions(): void  [@Scheduled]                  │
+│ + getStorageStats(): SessionStorageStats                         │
+│ - isSessionOrphaned(sessionId): boolean                          │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+### 12.5 Document Upload Flow (Sequence Diagram)
+
+```
+┌──────┐   ┌────────────────────┐   ┌────────────────────┐   ┌────────────────┐   ┌──────────────┐   ┌───────────────┐
+│Client│   │SessionDocController│   │IngestionService    │   │StorageService  │   │HybridOCR     │   │EmbeddingModel │
+└──┬───┘   └─────────┬──────────┘   └─────────┬──────────┘   └───────┬────────┘   └──────┬───────┘   └───────┬───────┘
+   │                 │                        │                      │                   │                   │
+   │ POST /upload    │                        │                      │                   │                   │
+   │ {file,sessionId}│                        │                      │                   │                   │
+   │────────────────►│                        │                      │                   │                   │
+   │                 │                        │                      │                   │                   │
+   │                 │ ingestDocument()       │                      │                   │                   │
+   │                 │───────────────────────►│                      │                   │                   │
+   │                 │                        │                      │                   │                   │
+   │                 │                        │ 1. validateFile()    │                   │                   │
+   │                 │                        │    (type, size, limit)                   │                   │
+   │                 │                        │                      │                   │                   │
+   │                 │                        │ 2. storeFile()       │                   │                   │
+   │                 │                        │─────────────────────►│                   │                   │
+   │                 │                        │◄─────────────────────│                   │                   │
+   │                 │                        │    storedFileName    │                   │                   │
+   │                 │                        │                      │                   │                   │
+   │                 │                        │ 3. addDocument()     │                   │                   │
+   │                 │                        │    to SessionDocStore│                   │                   │
+   │                 │                        │                      │                   │                   │
+   │                 │                        │ 4. extractText()     │                   │                   │
+   │                 │                        │──────────────────────────────────────────►│                   │
+   │                 │                        │◄─────────────────────────────────────────│                   │
+   │                 │                        │    ExtractionResult  │                   │                   │
+   │                 │                        │                      │                   │                   │
+   │                 │                        │ 5. chunkDocument()   │                   │                   │
+   │                 │                        │    (ChunkingService) │                   │                   │
+   │                 │                        │                      │                   │                   │
+   │                 │                        │ 6. For each chunk:   │                   │                   │
+   │                 │                        │    embed(text)       │                   │                   │
+   │                 │                        │────────────────────────────────────────────────────────────►│
+   │                 │                        │◄───────────────────────────────────────────────────────────│
+   │                 │                        │    float[] embedding │                   │                   │
+   │                 │                        │                      │                   │                   │
+   │                 │                        │ 7. addChunk()        │                   │                   │
+   │                 │                        │    to SessionDocStore│                   │                   │
+   │                 │                        │                      │                   │                   │
+   │                 │                        │ 8. markAsCompleted() │                   │                   │
+   │                 │◄───────────────────────│                      │                   │                   │
+   │                 │   SessionDocument      │                      │                   │                   │
+   │◄────────────────│                        │                      │                   │                   │
+   │  UploadResponse │                        │                      │                   │                   │
+```
+
+### 12.6 Context Retrieval Flow (Sequence Diagram)
+
+```
+┌──────┐   ┌──────────────┐   ┌─────────────────────┐   ┌────────────────┐   ┌───────────────┐
+│Client│   │ChatController│   │RetrievalService     │   │SessionDocStore │   │EmbeddingModel │
+└──┬───┘   └──────┬───────┘   └──────────┬──────────┘   └───────┬────────┘   └───────┬───────┘
+   │              │                      │                      │                    │
+   │ POST /chat   │                      │                      │                    │
+   │ {message}    │                      │                      │                    │
+   │─────────────►│                      │                      │                    │
+   │              │                      │                      │                    │
+   │              │ retrieveSessionContext(sessionId, query)    │                    │
+   │              │─────────────────────►│                      │                    │
+   │              │                      │                      │                    │
+   │              │                      │ getChunks(sessionId) │                    │
+   │              │                      │─────────────────────►│                    │
+   │              │                      │◄─────────────────────│                    │
+   │              │                      │   List<Chunk>        │                    │
+   │              │                      │                      │                    │
+   │              │                      │ embed(query)         │                    │
+   │              │                      │───────────────────────────────────────────►│
+   │              │                      │◄──────────────────────────────────────────│
+   │              │                      │   float[] queryEmbedding                  │
+   │              │                      │                      │                    │
+   │              │                      │ For each chunk:      │                    │
+   │              │                      │   cosineSimilarity() │                    │
+   │              │                      │                      │                    │
+   │              │                      │ Filter by threshold  │                    │
+   │              │                      │ Sort by score (desc) │                    │
+   │              │                      │ Take top-K           │                    │
+   │              │                      │                      │                    │
+   │              │                      │ formatContext()      │                    │
+   │              │◄─────────────────────│                      │                    │
+   │              │  "=== UPLOADED DOCS ===" context            │                    │
+   │              │                      │                      │                    │
+   │              │ Include context in LLM prompt               │                    │
+   │◄─────────────│                      │                      │                    │
+   │  AI Response │                      │                      │                    │
+```
+
+### 12.7 Document Processing Pipeline
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                      DOCUMENT PROCESSING PIPELINE                            │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+  INPUT: MultipartFile (PDF, DOCX, DOC, TXT)
+
+  ┌─────────────────────────────────────────────────────────────────────────┐
+  │  STEP 1: VALIDATION                                                      │
+  │  ┌───────────────────────────────────────────────────────────────────┐  │
+  │  │  • Check file type (PDF, DOCX, DOC, TXT)                          │  │
+  │  │  • Check file size (max 25MB)                                     │  │
+  │  │  • Check session document limit (max 5 per session)               │  │
+  │  │  • Reject if validation fails → IllegalArgumentException          │  │
+  │  └───────────────────────────────────────────────────────────────────┘  │
+  └─────────────────────────────────────────────────────────────────────────┘
+                                      │
+                                      ▼
+  ┌─────────────────────────────────────────────────────────────────────────┐
+  │  STEP 2: FILE STORAGE                                                    │
+  │  ┌───────────────────────────────────────────────────────────────────┐  │
+  │  │  • Create session subdirectory: ./uploads/session-documents/{id}  │  │
+  │  │  • Generate unique filename: {UUID}_{originalName}                │  │
+  │  │  • Store file to disk                                             │  │
+  │  │  • Create SessionDocument record (status: PROCESSING)             │  │
+  │  └───────────────────────────────────────────────────────────────────┘  │
+  └─────────────────────────────────────────────────────────────────────────┘
+                                      │
+                                      ▼
+  ┌─────────────────────────────────────────────────────────────────────────┐
+  │  STEP 3: TEXT EXTRACTION                                                 │
+  │  ┌───────────────────────────────────────────────────────────────────┐  │
+  │  │  HybridOCRService.extractText()                                   │  │
+  │  │  ├─ PDF → Apache Tika PDF Parser                                  │  │
+  │  │  ├─ DOCX → Apache Tika Office Parser                              │  │
+  │  │  └─ TXT → Direct text read                                        │  │
+  │  │                                                                   │  │
+  │  │  Output: ExtractionResult { text, pageCount, success, error }     │  │
+  │  └───────────────────────────────────────────────────────────────────┘  │
+  └─────────────────────────────────────────────────────────────────────────┘
+                                      │
+                                      ▼
+  ┌─────────────────────────────────────────────────────────────────────────┐
+  │  STEP 4: CHUNKING                                                        │
+  │  ┌───────────────────────────────────────────────────────────────────┐  │
+  │  │  ChunkingService.chunkDocuments()                                 │  │
+  │  │                                                                   │  │
+  │  │  Configuration:                                                   │  │
+  │  │  • Chunk size: 1000 characters                                    │  │
+  │  │  • Overlap: 200 characters                                        │  │
+  │  │                                                                   │  │
+  │  │  Output: List<Document> with metadata:                            │  │
+  │  │  • document_id, file_name, session_id, content_type               │  │
+  │  └───────────────────────────────────────────────────────────────────┘  │
+  └─────────────────────────────────────────────────────────────────────────┘
+                                      │
+                                      ▼
+  ┌─────────────────────────────────────────────────────────────────────────┐
+  │  STEP 5: EMBEDDING GENERATION                                            │
+  │  ┌───────────────────────────────────────────────────────────────────┐  │
+  │  │  For each chunk:                                                  │  │
+  │  │    EmbeddingModel.embed(chunkText)                                │  │
+  │  │                                                                   │  │
+  │  │  Output: float[] embedding (1536 dimensions for OpenAI)           │  │
+  │  │                                                                   │  │
+  │  │  Create SessionDocumentChunk:                                     │  │
+  │  │  • id, documentId, sessionId, chunkIndex                          │  │
+  │  │  • text, embedding, metadata                                      │  │
+  │  └───────────────────────────────────────────────────────────────────┘  │
+  └─────────────────────────────────────────────────────────────────────────┘
+                                      │
+                                      ▼
+  ┌─────────────────────────────────────────────────────────────────────────┐
+  │  STEP 6: IN-MEMORY STORAGE                                               │
+  │  ┌───────────────────────────────────────────────────────────────────┐  │
+  │  │  SessionDocumentStore:                                            │  │
+  │  │                                                                   │  │
+  │  │  sessionDocuments: {                                              │  │
+  │  │    "session-abc": [SessionDocument1, SessionDocument2, ...]       │  │
+  │  │  }                                                                │  │
+  │  │                                                                   │  │
+  │  │  sessionChunks: {                                                 │  │
+  │  │    "session-abc": [Chunk1, Chunk2, Chunk3, ...]                   │  │
+  │  │  }                                                                │  │
+  │  │                                                                   │  │
+  │  │  Update document status: COMPLETED                                │  │
+  │  └───────────────────────────────────────────────────────────────────┘  │
+  └─────────────────────────────────────────────────────────────────────────┘
+
+  OUTPUT: SessionDocument (status: COMPLETED, chunks: [...])
+```
+
+### 12.8 Vector Similarity Search
+
+```
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                       VECTOR SIMILARITY SEARCH                               │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+  INPUT: User Query + Session ID
+
+  ┌─────────────────────────────────────────────────────────────────────────┐
+  │  1. QUERY EMBEDDING                                                      │
+  │  ┌───────────────────────────────────────────────────────────────────┐  │
+  │  │  queryEmbedding = embeddingModel.embed(userQuery)                 │  │
+  │  │  → float[1536]                                                    │  │
+  │  └───────────────────────────────────────────────────────────────────┘  │
+  └─────────────────────────────────────────────────────────────────────────┘
+                                      │
+                                      ▼
+  ┌─────────────────────────────────────────────────────────────────────────┐
+  │  2. COSINE SIMILARITY CALCULATION                                        │
+  │  ┌───────────────────────────────────────────────────────────────────┐  │
+  │  │  For each chunk in session:                                       │  │
+  │  │                                                                   │  │
+  │  │              A · B           Σ(aᵢ × bᵢ)                           │  │
+  │  │  cos(θ) = ─────────── = ───────────────────                       │  │
+  │  │           ‖A‖ × ‖B‖     √Σ(aᵢ²) × √Σ(bᵢ²)                         │  │
+  │  │                                                                   │  │
+  │  │  Where:                                                           │  │
+  │  │    A = query embedding                                            │  │
+  │  │    B = chunk embedding                                            │  │
+  │  │                                                                   │  │
+  │  │  Score range: -1.0 to 1.0 (higher = more similar)                 │  │
+  │  └───────────────────────────────────────────────────────────────────┘  │
+  └─────────────────────────────────────────────────────────────────────────┘
+                                      │
+                                      ▼
+  ┌─────────────────────────────────────────────────────────────────────────┐
+  │  3. FILTERING & RANKING                                                  │
+  │  ┌───────────────────────────────────────────────────────────────────┐  │
+  │  │  • Filter: score >= similarityThreshold (default: 0.7)            │  │
+  │  │  • Sort: by score descending                                      │  │
+  │  │  • Limit: top-K results (default: 5)                              │  │
+  │  └───────────────────────────────────────────────────────────────────┘  │
+  └─────────────────────────────────────────────────────────────────────────┘
+                                      │
+                                      ▼
+  ┌─────────────────────────────────────────────────────────────────────────┐
+  │  4. CONTEXT FORMATTING                                                   │
+  │  ┌───────────────────────────────────────────────────────────────────┐  │
+  │  │  === UPLOADED DOCUMENTS CONTEXT ===                               │  │
+  │  │                                                                   │  │
+  │  │  --- Source 1: contract.pdf ---                                   │  │
+  │  │  [Chunk text content...]                                          │  │
+  │  │                                                                   │  │
+  │  │  --- Source 2: agreement.docx ---                                 │  │
+  │  │  [Chunk text content...]                                          │  │
+  │  │                                                                   │  │
+  │  │  === END OF UPLOADED DOCUMENTS ===                                │  │
+  │  └───────────────────────────────────────────────────────────────────┘  │
+  └─────────────────────────────────────────────────────────────────────────┘
+
+  OUTPUT: Formatted context string (injected into LLM prompt)
+```
+
+### 12.9 Session Document API Endpoints
+
+| Method | Endpoint | Description | Request | Response |
+|--------|----------|-------------|---------|----------|
+| POST | `/api/session/documents/upload` | Upload a document | `multipart/form-data: file, sessionId` | `SessionDocumentUploadResponse` |
+| GET | `/api/session/documents/{sessionId}` | List session documents | Path: `sessionId` | `List<SessionDocumentInfo>` |
+| DELETE | `/api/session/documents/{sessionId}/{documentId}` | Delete specific document | Path: `sessionId, documentId` | `204 No Content` |
+| DELETE | `/api/session/documents/{sessionId}` | Clear all session documents | Path: `sessionId` | `204 No Content` |
+
+### 12.10 Configuration Properties
+
+```properties
+# Session Document Storage
+legal.session-documents.storage-path=./uploads/session-documents
+legal.session-documents.max-per-session=5
+legal.session-documents.max-size=26214400  # 25MB
+
+# Cleanup Schedule
+legal.session-documents.cleanup-interval=1800000  # 30 minutes
+
+# RAG Retrieval Settings
+rag.retrieval.top-k=5
+rag.retrieval.similarity-threshold=0.7
+```
+
+### 12.11 Supported File Types
+
+| Content Type | Extension | Parser |
+|--------------|-----------|--------|
+| `application/pdf` | .pdf | Apache Tika PDF Parser |
+| `application/vnd.openxmlformats-officedocument.wordprocessingml.document` | .docx | Apache Tika Office Parser |
+| `application/msword` | .doc | Apache Tika Office Parser |
+| `text/plain` | .txt | Direct Text Read |
+
+---
+
+## 13. API Reference
+
+### 13.1 Stream Chat
 
 **Endpoint**: `POST /api/chat/stream`
 
@@ -1117,7 +1623,7 @@ data: [DONE]
 
 **Content-Type**: `text/event-stream`
 
-### 12.2 Get Route
+### 13.2 Get Route
 
 **Endpoint**: `POST /api/chat/route`
 
@@ -1139,7 +1645,7 @@ data: [DONE]
 }
 ```
 
-### 12.3 Chat Interface
+### 13.3 Chat Interface
 
 **Endpoint**: `GET /`
 
@@ -1147,9 +1653,9 @@ data: [DONE]
 
 ---
 
-## 13. Configuration
+## 14. Configuration
 
-### 13.1 Application Properties
+### 14.1 Application Properties
 
 ```properties
 # OpenAI Configuration
@@ -1174,7 +1680,7 @@ logging.level.com.advansys=DEBUG
 logging.level.org.springframework.ai=DEBUG
 ```
 
-### 13.2 Testcontainers Configuration
+### 14.2 Testcontainers Configuration
 
 The application uses Testcontainers for automatic PostgreSQL + PGVector provisioning:
 
@@ -1194,7 +1700,7 @@ public class TestcontainersConfiguration {
 
 ---
 
-## 14. Technology Stack
+## 15. Technology Stack
 
 ### 14.1 Backend
 

@@ -53,16 +53,37 @@ public class SessionDocumentStorageService {
      * @return The stored file name (UUID prefixed)
      */
     public String storeFile(String sessionId, MultipartFile file) throws IOException {
+        log.info("========== STORING FILE TO DISK ==========");
+        log.info("Session ID: {}", sessionId);
+        log.info("Original file name: {}", file.getOriginalFilename());
+        log.info("Content type: {}", file.getContentType());
+        log.info("File size: {} bytes ({} KB)", file.getSize(), file.getSize() / 1024);
+
         Path sessionPath = getSessionPath(sessionId);
+        log.debug("Session storage path: {}", sessionPath);
+
         Files.createDirectories(sessionPath);
+        log.debug("Session directory created/verified");
 
         String originalFileName = StringUtils.cleanPath(file.getOriginalFilename());
         String fileName = UUID.randomUUID() + "_" + originalFileName;
+        log.debug("Generated unique file name: {}", fileName);
 
         Path targetLocation = sessionPath.resolve(fileName);
-        Files.copy(file.getInputStream(), targetLocation, StandardCopyOption.REPLACE_EXISTING);
+        log.debug("Target file path: {}", targetLocation);
 
-        log.info("Stored session file: {} as {} for session '{}'", originalFileName, fileName, sessionId);
+        long startTime = System.currentTimeMillis();
+        Files.copy(file.getInputStream(), targetLocation, StandardCopyOption.REPLACE_EXISTING);
+        long duration = System.currentTimeMillis() - startTime;
+
+        log.info("File stored successfully:");
+        log.info("  - Original name: {}", originalFileName);
+        log.info("  - Stored name: {}", fileName);
+        log.info("  - Session: {}", sessionId);
+        log.info("  - Path: {}", targetLocation);
+        log.info("  - Write time: {}ms", duration);
+        log.info("==========================================");
+
         return fileName;
     }
 
@@ -70,16 +91,24 @@ public class SessionDocumentStorageService {
      * Loads a file as a Resource.
      */
     public Resource loadFile(String sessionId, String fileName) {
+        log.debug("Loading file from storage: session='{}', file='{}'", sessionId, fileName);
         try {
             Path filePath = getSessionPath(sessionId).resolve(fileName).normalize();
+            log.debug("Resolved file path: {}", filePath);
+
             Resource resource = new UrlResource(filePath.toUri());
 
             if (resource.exists() && resource.isReadable()) {
+                log.debug("File loaded successfully: {} (exists={}, readable={})",
+                    fileName, resource.exists(), resource.isReadable());
                 return resource;
             } else {
+                log.error("Session file not found or not readable: {} (exists={}, readable={})",
+                    fileName, resource.exists(), resource.isReadable());
                 throw new RuntimeException("Session file not found: " + fileName);
             }
         } catch (MalformedURLException e) {
+            log.error("Malformed URL for session file: {} - {}", fileName, e.getMessage());
             throw new RuntimeException("Session file not found: " + fileName, e);
         }
     }
@@ -88,56 +117,94 @@ public class SessionDocumentStorageService {
      * Deletes a specific file from a session.
      */
     public void deleteFile(String sessionId, String fileName) throws IOException {
+        log.info("Deleting file from storage: session='{}', file='{}'", sessionId, fileName);
         Path filePath = getSessionPath(sessionId).resolve(fileName).normalize();
+        log.debug("File path to delete: {}", filePath);
+
+        boolean existed = Files.exists(filePath);
         Files.deleteIfExists(filePath);
-        log.debug("Deleted session file: {} from session '{}'", fileName, sessionId);
+
+        if (existed) {
+            log.info("File deleted successfully: {}", fileName);
+        } else {
+            log.debug("File did not exist (already deleted): {}", fileName);
+        }
     }
 
     /**
      * Deletes all files for a session and removes the session directory.
      */
     public void deleteSessionFiles(String sessionId) throws IOException {
+        log.info("========== DELETING SESSION FILES ==========");
+        log.info("Session ID: {}", sessionId);
+
         Path sessionPath = getSessionPath(sessionId);
+        log.debug("Session path: {}", sessionPath);
+
         if (Files.exists(sessionPath)) {
+            int[] fileCount = {0};
+            int[] dirCount = {0};
+
             try (Stream<Path> files = Files.walk(sessionPath)) {
                 files.sorted((a, b) -> -a.compareTo(b)) // Delete files before directories
                     .forEach(path -> {
                         try {
+                            boolean isDir = Files.isDirectory(path);
                             Files.deleteIfExists(path);
+                            if (isDir) {
+                                dirCount[0]++;
+                            } else {
+                                fileCount[0]++;
+                            }
+                            log.debug("Deleted: {} ({})", path, isDir ? "directory" : "file");
                         } catch (IOException e) {
-                            log.warn("Failed to delete: {}", path, e);
+                            log.warn("Failed to delete: {} - {}", path, e.getMessage());
                         }
                     });
             }
-            log.info("Deleted all files for session '{}'", sessionId);
+            log.info("Session files deleted: {} files, {} directories", fileCount[0], dirCount[0]);
+        } else {
+            log.debug("Session path does not exist, nothing to delete");
         }
+        log.info("=============================================");
     }
 
     /**
      * Gets the file path for a session file.
      */
     public Path getFilePath(String sessionId, String fileName) {
-        return getSessionPath(sessionId).resolve(fileName).normalize();
+        Path path = getSessionPath(sessionId).resolve(fileName).normalize();
+        log.debug("Resolved file path for session='{}', file='{}': {}", sessionId, fileName, path);
+        return path;
     }
 
     /**
      * Gets the session-specific storage path.
      */
     public Path getSessionPath(String sessionId) {
-        return storageLocation.resolve(sessionId).normalize();
+        Path path = storageLocation.resolve(sessionId).normalize();
+        log.trace("Session path for '{}': {}", sessionId, path);
+        return path;
     }
 
     /**
      * Checks if a session has any stored files.
      */
     public boolean hasFiles(String sessionId) {
+        log.debug("Checking if session '{}' has stored files", sessionId);
         Path sessionPath = getSessionPath(sessionId);
+
         if (!Files.exists(sessionPath)) {
+            log.debug("Session path does not exist: {}", sessionPath);
             return false;
         }
+
         try (Stream<Path> files = Files.list(sessionPath)) {
-            return files.findAny().isPresent();
+            boolean hasFiles = files.findAny().isPresent();
+            log.debug("Session '{}' has files: {}", sessionId, hasFiles);
+            return hasFiles;
         } catch (IOException e) {
+            log.warn("Error checking for files in session '{}': {}", sessionId, e.getMessage());
             return false;
         }
     }
@@ -146,20 +213,28 @@ public class SessionDocumentStorageService {
      * Gets the total size of files for a session.
      */
     public long getSessionFilesSize(String sessionId) throws IOException {
+        log.debug("Calculating total file size for session '{}'", sessionId);
         Path sessionPath = getSessionPath(sessionId);
+
         if (!Files.exists(sessionPath)) {
+            log.debug("Session path does not exist, returning 0 bytes");
             return 0;
         }
+
         try (Stream<Path> files = Files.walk(sessionPath)) {
-            return files.filter(Files::isRegularFile)
+            long totalSize = files.filter(Files::isRegularFile)
                 .mapToLong(path -> {
                     try {
                         return Files.size(path);
                     } catch (IOException e) {
+                        log.warn("Error getting size for file {}: {}", path, e.getMessage());
                         return 0;
                     }
                 })
                 .sum();
+            log.info("Total file size for session '{}': {} bytes ({} KB)",
+                sessionId, totalSize, totalSize / 1024);
+            return totalSize;
         }
     }
 
@@ -167,6 +242,7 @@ public class SessionDocumentStorageService {
      * Gets the base storage location.
      */
     public Path getStorageLocation() {
+        log.trace("Storage location: {}", storageLocation);
         return storageLocation;
     }
 }

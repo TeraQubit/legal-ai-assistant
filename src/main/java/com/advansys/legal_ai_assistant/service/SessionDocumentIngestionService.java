@@ -67,10 +67,16 @@ public class SessionDocumentIngestionService {
      * @return The created SessionDocument with processing status
      */
     public SessionDocument ingestDocument(String sessionId, MultipartFile file) throws IOException {
-        log.info("Starting document ingestion for session '{}': {}", sessionId, file.getOriginalFilename());
+        log.info("========== STARTING DOCUMENT INGESTION ==========");
+        log.info("Session ID: {}", sessionId);
+        log.info("File name: {}", file.getOriginalFilename());
+        log.info("Content type: {}", file.getContentType());
+        log.info("File size: {} bytes ({} KB)", file.getSize(), file.getSize() / 1024);
 
         // Validate file
+        log.debug("Validating file...");
         validateFile(file, sessionId);
+        log.info("File validation passed");
 
         // Create document record
         SessionDocument document = new SessionDocument(
@@ -79,53 +85,110 @@ public class SessionDocumentIngestionService {
             file.getContentType(),
             file.getSize()
         );
+        log.debug("Created document record with ID: {}", document.getId());
 
         try {
             // Store file
+            log.info("Storing file to disk...");
             String storedFileName = storageService.storeFile(sessionId, file);
             document.setStoredFileName(storedFileName);
             document.markAsProcessing();
+            log.info("File stored successfully as: {}", storedFileName);
 
             // Add to store (so it shows up even if processing fails)
             documentStore.addDocument(sessionId, document);
+            log.debug("Document added to in-memory store");
 
             // Extract text
+            log.info("========== STARTING TEXT EXTRACTION ==========");
             Resource fileResource = storageService.loadFile(sessionId, storedFileName);
             HybridOCRService.ExtractionResult extractionResult =
                 hybridOCRService.extractText(fileResource, file.getContentType());
 
             if (!extractionResult.success() || !extractionResult.hasText()) {
+                log.error("========== TEXT EXTRACTION FAILED ==========");
+                log.error("Extraction success: {}", extractionResult.success());
+                log.error("Has text: {}", extractionResult.hasText());
+                log.error("Error message: {}", extractionResult.error());
                 document.markAsFailed("Failed to extract text: " +
                     (extractionResult.error() != null ? extractionResult.error() : "No text extracted"));
                 documentStore.updateDocument(sessionId, document);
                 return document;
             }
 
-            document.setExtractedText(extractionResult.text());
+            log.info("========== TEXT EXTRACTION SUCCESSFUL ==========");
+            log.info("Extraction method: {}", extractionResult.extractionMethod());
+            log.info("Page count: {}", extractionResult.pageCount());
+            log.info("Total characters extracted: {}", extractionResult.getTextLength());
+
+            // Log the extracted text content
+            String extractedText = extractionResult.text();
+            log.info("========== EXTRACTED TEXT CONTENT (START) ==========");
+            if (extractedText.length() <= 5000) {
+                log.info("Full extracted text:\n{}", extractedText);
+            } else {
+                log.info("Extracted text (first 2500 chars):\n{}", extractedText.substring(0, 2500));
+                log.info("... [truncated {} characters] ...", extractedText.length() - 5000);
+                log.info("Extracted text (last 2500 chars):\n{}", extractedText.substring(extractedText.length() - 2500));
+            }
+            log.info("========== EXTRACTED TEXT CONTENT (END) ==========");
+
+            document.setExtractedText(extractedText);
 
             // Chunk the document
-            List<Document> chunks = chunkDocument(document, extractionResult.text());
+            log.info("========== STARTING DOCUMENT CHUNKING ==========");
+            List<Document> chunks = chunkDocument(document, extractedText);
+            log.info("Document chunked into {} pieces", chunks.size());
 
-            // Generate embeddings and store chunks
+            // Log chunk details
             for (int i = 0; i < chunks.size(); i++) {
                 Document chunk = chunks.get(i);
+                log.debug("Chunk {}: {} characters", i, chunk.getText().length());
+                if (log.isTraceEnabled()) {
+                    log.trace("Chunk {} content preview: {}", i,
+                        chunk.getText().substring(0, Math.min(200, chunk.getText().length())) + "...");
+                }
+            }
+
+            // Generate embeddings and store chunks
+            log.info("========== GENERATING EMBEDDINGS ==========");
+            int successfulEmbeddings = 0;
+            for (int i = 0; i < chunks.size(); i++) {
+                Document chunk = chunks.get(i);
+                log.debug("Processing chunk {}/{}", i + 1, chunks.size());
                 SessionDocumentChunk sessionChunk = createChunkWithEmbedding(
                     document, sessionId, i, chunk.getText());
                 document.addChunk(sessionChunk);
                 documentStore.addChunk(sessionId, sessionChunk);
+                if (sessionChunk.hasEmbedding()) {
+                    successfulEmbeddings++;
+                }
             }
+            log.info("Embedding generation complete: {}/{} chunks have embeddings",
+                successfulEmbeddings, chunks.size());
 
             document.markAsCompleted();
             documentStore.updateDocument(sessionId, document);
 
-            log.info("Successfully ingested document '{}' with {} chunks for session '{}'",
-                file.getOriginalFilename(), document.getChunkCount(), sessionId);
+            log.info("========== DOCUMENT INGESTION COMPLETE ==========");
+            log.info("Document ID: {}", document.getId());
+            log.info("File: {}", file.getOriginalFilename());
+            log.info("Session: {}", sessionId);
+            log.info("Status: {}", document.getStatus());
+            log.info("Total chunks: {}", document.getChunkCount());
+            log.info("Extraction method: {}", extractionResult.extractionMethod());
+            log.info("================================================");
 
             return document;
 
         } catch (Exception e) {
-            log.error("Failed to ingest document '{}' for session '{}': {}",
-                file.getOriginalFilename(), sessionId, e.getMessage(), e);
+            log.error("========== DOCUMENT INGESTION FAILED ==========");
+            log.error("File: {}", file.getOriginalFilename());
+            log.error("Session: {}", sessionId);
+            log.error("Error type: {}", e.getClass().getSimpleName());
+            log.error("Error message: {}", e.getMessage());
+            log.error("Stack trace:", e);
+            log.error("================================================");
             document.markAsFailed("Processing error: " + e.getMessage());
             documentStore.updateDocument(sessionId, document);
             return document;
@@ -133,27 +196,38 @@ public class SessionDocumentIngestionService {
     }
 
     private void validateFile(MultipartFile file, String sessionId) {
+        log.debug("Validating content type: {}", file.getContentType());
         // Check content type
         if (!isSupportedFileType(file.getContentType())) {
+            log.warn("Rejected unsupported file type: {}", file.getContentType());
             throw new IllegalArgumentException(
                 "Unsupported file type: " + file.getContentType() +
                 ". Supported types: PDF, DOCX, DOC, TXT");
         }
+        log.debug("Content type is supported");
 
         // Check file size
+        log.debug("Validating file size: {} bytes (max: {} bytes)", file.getSize(), maxFileSize);
         if (file.getSize() > maxFileSize) {
+            log.warn("Rejected file too large: {} bytes (max: {} bytes)", file.getSize(), maxFileSize);
             throw new IllegalArgumentException(
                 "File too large: " + (file.getSize() / 1024 / 1024) + "MB. " +
                 "Maximum allowed: " + (maxFileSize / 1024 / 1024) + "MB");
         }
+        log.debug("File size is within limits");
 
         // Check document limit per session
         int currentCount = documentStore.getDocumentCount(sessionId);
+        log.debug("Current document count for session '{}': {} (max: {})",
+            sessionId, currentCount, maxDocsPerSession);
         if (currentCount >= maxDocsPerSession) {
+            log.warn("Rejected: session '{}' has reached document limit ({}/{})",
+                sessionId, currentCount, maxDocsPerSession);
             throw new IllegalStateException(
                 "Maximum documents per session reached (" + maxDocsPerSession + "). " +
                 "Please remove some documents before uploading more.");
         }
+        log.debug("Document count is within limits");
     }
 
     private List<Document> chunkDocument(SessionDocument document, String text) {
@@ -170,6 +244,10 @@ public class SessionDocumentIngestionService {
     private SessionDocumentChunk createChunkWithEmbedding(
             SessionDocument document, String sessionId, int chunkIndex, String text) {
 
+        log.debug("Creating chunk {} for document '{}' (session: {})",
+            chunkIndex, document.getOriginalFileName(), sessionId);
+        log.debug("Chunk {} text length: {} characters", chunkIndex, text.length());
+
         SessionDocumentChunk chunk = new SessionDocumentChunk(
             document.getId(),
             sessionId,
@@ -179,10 +257,16 @@ public class SessionDocumentIngestionService {
 
         // Generate embedding
         try {
+            log.debug("Generating embedding for chunk {}...", chunkIndex);
+            long startTime = System.currentTimeMillis();
             float[] embedding = embeddingModel.embed(text);
+            long duration = System.currentTimeMillis() - startTime;
             chunk.setEmbedding(embedding);
+            log.debug("Embedding generated for chunk {} in {}ms (dimensions: {})",
+                chunkIndex, duration, embedding.length);
         } catch (Exception e) {
-            log.warn("Failed to generate embedding for chunk {}: {}", chunkIndex, e.getMessage());
+            log.warn("Failed to generate embedding for chunk {}: {} - {}",
+                chunkIndex, e.getClass().getSimpleName(), e.getMessage());
             // Continue without embedding - retrieval will just not use this chunk
         }
 
@@ -198,44 +282,76 @@ public class SessionDocumentIngestionService {
      * Deletes a document from the session.
      */
     public void deleteDocument(String sessionId, String documentId) throws IOException {
+        log.info("========== DELETING DOCUMENT ==========");
+        log.info("Session ID: {}", sessionId);
+        log.info("Document ID: {}", documentId);
+
         SessionDocument document = documentStore.getDocument(sessionId, documentId);
         if (document == null) {
             log.warn("Document not found for deletion: session='{}', doc='{}'", sessionId, documentId);
             return;
         }
 
+        log.info("Found document: {} (status: {}, chunks: {})",
+            document.getOriginalFileName(), document.getStatus(), document.getChunkCount());
+
         // Delete file
         if (document.getStoredFileName() != null) {
+            log.debug("Deleting file from storage: {}", document.getStoredFileName());
             storageService.deleteFile(sessionId, document.getStoredFileName());
+            log.debug("File deleted from storage");
         }
 
         // Remove from store
+        log.debug("Removing document from in-memory store");
         documentStore.removeDocument(sessionId, documentId);
 
-        log.info("Deleted document '{}' from session '{}'", documentId, sessionId);
+        log.info("Successfully deleted document '{}' ({}) from session '{}'",
+            document.getOriginalFileName(), documentId, sessionId);
+        log.info("========================================");
     }
 
     /**
      * Gets all documents for a session.
      */
     public List<SessionDocument> getSessionDocuments(String sessionId) {
-        return documentStore.getDocuments(sessionId);
+        List<SessionDocument> documents = documentStore.getDocuments(sessionId);
+        log.debug("Retrieved {} documents for session '{}'", documents.size(), sessionId);
+        return documents;
     }
 
     /**
      * Gets a specific document.
      */
     public SessionDocument getDocument(String sessionId, String documentId) {
-        return documentStore.getDocument(sessionId, documentId);
+        SessionDocument document = documentStore.getDocument(sessionId, documentId);
+        if (document != null) {
+            log.debug("Retrieved document '{}' ({}) from session '{}'",
+                document.getOriginalFileName(), documentId, sessionId);
+        } else {
+            log.debug("Document not found: session='{}', documentId='{}'", sessionId, documentId);
+        }
+        return document;
     }
 
     /**
      * Clears all documents for a session.
      */
     public void clearSessionDocuments(String sessionId) throws IOException {
+        log.info("========== CLEARING SESSION DOCUMENTS ==========");
+        log.info("Session ID: {}", sessionId);
+
+        int docCount = documentStore.getDocumentCount(sessionId);
+        log.info("Documents to clear: {}", docCount);
+
         storageService.deleteSessionFiles(sessionId);
+        log.debug("Files deleted from storage");
+
         documentStore.removeSession(sessionId);
-        log.info("Cleared all documents for session '{}'", sessionId);
+        log.debug("Session removed from in-memory store");
+
+        log.info("Successfully cleared {} documents for session '{}'", docCount, sessionId);
+        log.info("================================================");
     }
 
     /**
