@@ -11,8 +11,10 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 /**
- * Hybrid text extraction service that uses Tika as primary method
- * and falls back to PaddleOCR for scanned/image-based PDFs.
+ * Hybrid text extraction service that supports multiple extraction methods:
+ * - Tika: Primary method for text-based documents
+ * - PaddleOCR: Fallback for scanned/image-based PDFs
+ * - Claude: AI-powered PDF to Markdown conversion for complex documents
  */
 @Service
 public class HybridOCRService {
@@ -21,132 +23,194 @@ public class HybridOCRService {
 
     private static final String EXTRACTION_METHOD_TIKA = "tika";
     private static final String EXTRACTION_METHOD_PADDLEOCR = "paddleocr";
+    private static final String EXTRACTION_METHOD_CLAUDE = "claude";
 
     private final DocumentParserService tikaParser;
     private final PaddleOCRClient paddleOCRClient;
+    private final ClaudePDFExtractionService claudeExtractionService;
     private final int minTextThreshold;
+    private final ExtractionStrategy defaultStrategy;
 
     public HybridOCRService(
             DocumentParserService tikaParser,
             PaddleOCRClient paddleOCRClient,
-            @Value("${paddleocr.min-text-threshold:50}") int minTextThreshold) {
+            ClaudePDFExtractionService claudeExtractionService,
+            @Value("${paddleocr.min-text-threshold:50}") int minTextThreshold,
+            @Value("${extraction.default-strategy:auto}") String defaultStrategy) {
         this.tikaParser = tikaParser;
         this.paddleOCRClient = paddleOCRClient;
+        this.claudeExtractionService = claudeExtractionService;
         this.minTextThreshold = minTextThreshold;
+        this.defaultStrategy = ExtractionStrategy.fromValue(defaultStrategy);
+
+        log.info("HybridOCRService initialized with default strategy: {}", this.defaultStrategy);
     }
 
     /**
-     * Extracts text from a document using a hybrid approach.
-     *
-     * For PDF files:
-     * 1. First tries Tika for text extraction
-     * 2. If Tika extracts insufficient text (below threshold per page), falls back to PaddleOCR
-     *
-     * For other file types (DOCX, TXT):
-     * Uses Tika only (OCR not applicable)
+     * Extracts text from a document using a hybrid approach with the default strategy.
      *
      * @param resource The file resource to process
      * @param contentType The MIME type of the file
      * @return ExtractionResult containing extracted text and metadata
      */
     public ExtractionResult extractText(Resource resource, String contentType) {
+        return extractText(resource, contentType, defaultStrategy);
+    }
+
+    /**
+     * Extracts text from a document using the specified extraction strategy.
+     *
+     * Strategies:
+     * - CLAUDE: Uses Claude AI for PDF to Markdown conversion (best quality)
+     * - TIKA: Uses Apache Tika (fast, for text-based documents)
+     * - PADDLE_OCR: Uses PaddleOCR (for scanned documents)
+     * - AUTO: Tries Tika first, falls back to PaddleOCR for poor extractions
+     *
+     * @param resource The file resource to process
+     * @param contentType The MIME type of the file
+     * @param strategy The extraction strategy to use
+     * @return ExtractionResult containing extracted text and metadata
+     */
+    public ExtractionResult extractText(Resource resource, String contentType, ExtractionStrategy strategy) {
         log.info("========== HYBRID TEXT EXTRACTION STARTED ==========");
         log.info("File: {}", resource.getFilename());
         log.info("Content type: {}", contentType);
+        log.info("Strategy: {}", strategy);
 
-        String tikaText = null;
-        int pageCount = 1;
-        boolean tikaFailed = false;
+        boolean isPdf = isPdfFile(contentType, resource.getFilename());
 
-        // Step 1: Try Tika extraction
-        log.info("Step 1: Attempting Tika text extraction...");
-        long tikaStartTime = System.currentTimeMillis();
+        // Handle specific strategy requests
+        switch (strategy) {
+            case CLAUDE:
+                if (isPdf) {
+                    return extractWithClaude(resource);
+                }
+                log.warn("Claude extraction only supports PDF files, falling back to Tika");
+                return extractWithTika(resource);
+
+            case TIKA:
+                return extractWithTika(resource);
+
+            case PADDLE_OCR:
+                if (isPdf) {
+                    ExtractionResult ocrResult = attemptOcr(resource, contentType);
+                    if (ocrResult != null && ocrResult.success()) {
+                        return ocrResult;
+                    }
+                }
+                log.warn("PaddleOCR extraction failed or not applicable, falling back to Tika");
+                return extractWithTika(resource);
+
+            case AUTO:
+            default:
+                return extractWithAutoStrategy(resource, contentType, isPdf);
+        }
+    }
+
+    /**
+     * Extracts text using Claude AI (PDF to Markdown conversion).
+     */
+    private ExtractionResult extractWithClaude(Resource resource) {
+        log.info("Using Claude for PDF to Markdown extraction...");
+
+        if (!claudeExtractionService.isEnabled()) {
+            log.warn("Claude PDF extraction is disabled");
+            return new ExtractionResult(false, null, EXTRACTION_METHOD_CLAUDE, 0,
+                "Claude PDF extraction is disabled");
+        }
+
+        ClaudePDFExtractionService.ExtractionResult claudeResult =
+            claudeExtractionService.extractToMarkdown(resource);
+
+        if (claudeResult.success() && claudeResult.hasContent()) {
+            log.info("Claude extraction successful: {} characters", claudeResult.getContentLength());
+            return new ExtractionResult(true, claudeResult.markdown(), EXTRACTION_METHOD_CLAUDE, 1, null);
+        }
+
+        log.warn("Claude extraction failed: {}", claudeResult.error());
+        return new ExtractionResult(false, null, EXTRACTION_METHOD_CLAUDE, 0, claudeResult.error());
+    }
+
+    /**
+     * Extracts text using Apache Tika.
+     */
+    private ExtractionResult extractWithTika(Resource resource) {
+        log.info("Using Tika for text extraction...");
+        long startTime = System.currentTimeMillis();
+
         try {
             List<Document> documents = tikaParser.parseDocument(resource);
-            pageCount = documents.size();
-            tikaText = documents.stream()
+            int pageCount = documents.size();
+            String text = documents.stream()
                 .map(Document::getText)
                 .collect(Collectors.joining("\n\n"));
 
-            long tikaDuration = System.currentTimeMillis() - tikaStartTime;
-            log.info("Tika extraction completed in {}ms", tikaDuration);
-            log.info("Tika result: {} characters extracted from {} pages",
-                tikaText.length(), pageCount);
-            log.debug("Characters per page: {}", pageCount > 0 ? tikaText.length() / pageCount : 0);
+            long duration = System.currentTimeMillis() - startTime;
+            log.info("Tika extraction completed in {}ms: {} characters from {} pages",
+                duration, text.length(), pageCount);
 
-            // Log extracted text preview
-            if (tikaText.length() > 0) {
-                log.info("========== TIKA EXTRACTED TEXT PREVIEW (START) ==========");
-                if (tikaText.length() <= 2000) {
-                    log.info("Tika full text:\n{}", tikaText);
-                } else {
-                    log.info("Tika text (first 1000 chars):\n{}",
-                        tikaText.substring(0, 1000));
-                    log.info("... [Tika text truncated, {} total chars] ...", tikaText.length());
-                }
-                log.info("========== TIKA EXTRACTED TEXT PREVIEW (END) ==========");
-            }
+            logTextPreview("TIKA", text);
 
+            return new ExtractionResult(true, text, EXTRACTION_METHOD_TIKA, pageCount, null);
         } catch (Exception e) {
-            long tikaDuration = System.currentTimeMillis() - tikaStartTime;
-            log.warn("Tika parsing failed for {} after {}ms: {} - {}",
-                resource.getFilename(), tikaDuration, e.getClass().getSimpleName(), e.getMessage());
-            tikaFailed = true;
+            long duration = System.currentTimeMillis() - startTime;
+            log.error("Tika extraction failed after {}ms: {}", duration, e.getMessage());
+            return new ExtractionResult(false, null, EXTRACTION_METHOD_TIKA, 0, e.getMessage());
+        }
+    }
+
+    /**
+     * Extracts text using AUTO strategy (Tika first, then PaddleOCR if needed).
+     */
+    private ExtractionResult extractWithAutoStrategy(Resource resource, String contentType, boolean isPdf) {
+        log.info("Using AUTO strategy for extraction...");
+
+        // Step 1: Try Tika
+        ExtractionResult tikaResult = extractWithTika(resource);
+
+        if (tikaResult.success()) {
+            // Check if extraction quality is good enough
+            if (!isPdf || !isTextExtractionPoor(tikaResult.text(), tikaResult.pageCount())) {
+                log.info("Tika extraction quality is good, using Tika result");
+                return tikaResult;
+            }
+            log.info("Tika extraction quality is poor, trying alternatives...");
         }
 
-        // Step 2: Check if OCR is needed (only for PDFs)
-        boolean isPdf = isPdfFile(contentType, resource.getFilename());
-        log.debug("Is PDF file: {}", isPdf);
-
-        boolean needsOcr = tikaFailed || (isPdf && isTextExtractionPoor(tikaText, pageCount));
-        log.info("OCR needed: {} (Tika failed: {}, poor extraction: {})",
-            needsOcr, tikaFailed, isPdf && isTextExtractionPoor(tikaText, pageCount));
-
-        if (needsOcr && isPdf) {
-            log.info("Step 2: Text extraction insufficient, attempting PaddleOCR...");
-
+        // Step 2: For PDFs with poor Tika extraction, try PaddleOCR
+        if (isPdf) {
             ExtractionResult ocrResult = attemptOcr(resource, contentType);
             if (ocrResult != null && ocrResult.success()) {
-                log.info("========== OCR EXTRACTED TEXT PREVIEW (START) ==========");
-                if (ocrResult.text().length() <= 2000) {
-                    log.info("OCR full text:\n{}", ocrResult.text());
-                } else {
-                    log.info("OCR text (first 1000 chars):\n{}",
-                        ocrResult.text().substring(0, 1000));
-                    log.info("... [OCR text truncated, {} total chars] ...", ocrResult.text().length());
-                }
-                log.info("========== OCR EXTRACTED TEXT PREVIEW (END) ==========");
-                log.info("========== HYBRID TEXT EXTRACTION COMPLETE (OCR) ==========");
+                log.info("PaddleOCR extraction successful");
                 return ocrResult;
             }
-
-            // OCR failed, fall back to Tika result if available
-            if (!tikaFailed && tikaText != null) {
-                log.info("OCR failed, falling back to Tika result for: {}", resource.getFilename());
-                log.info("========== HYBRID TEXT EXTRACTION COMPLETE (TIKA FALLBACK) ==========");
-                return new ExtractionResult(true, tikaText, EXTRACTION_METHOD_TIKA, pageCount, null);
-            }
-
-            // Both methods failed
-            String error = "Both Tika and OCR failed to extract text";
-            if (ocrResult != null && ocrResult.error() != null) {
-                error += ": " + ocrResult.error();
-            }
-            log.error("Text extraction failed completely: {}", error);
-            log.info("========== HYBRID TEXT EXTRACTION FAILED ==========");
-            return new ExtractionResult(false, null, null, 0, error);
         }
 
-        // Step 3: Return Tika result
-        if (tikaText != null) {
-            log.info("Using Tika extraction result (OCR not needed)");
-            log.info("========== HYBRID TEXT EXTRACTION COMPLETE (TIKA) ==========");
-            return new ExtractionResult(true, tikaText, EXTRACTION_METHOD_TIKA, pageCount, null);
+        // Step 3: Return Tika result if it had any success
+        if (tikaResult.success() && tikaResult.text() != null) {
+            log.info("Falling back to Tika result (best available)");
+            return tikaResult;
         }
 
-        log.error("Failed to extract text from document - no extraction method succeeded");
-        log.info("========== HYBRID TEXT EXTRACTION FAILED ==========");
-        return new ExtractionResult(false, null, null, 0, "Failed to extract text from document");
+        log.error("All extraction methods failed");
+        return new ExtractionResult(false, null, null, 0, "All extraction methods failed");
+    }
+
+    /**
+     * Logs a preview of extracted text.
+     */
+    private void logTextPreview(String method, String text) {
+        if (text == null || text.isEmpty()) {
+            return;
+        }
+        log.info("========== {} EXTRACTED TEXT PREVIEW (START) ==========", method);
+        if (text.length() <= 2000) {
+            log.info("Full text:\n{}", text);
+        } else {
+            log.info("Text (first 1000 chars):\n{}", text.substring(0, 1000));
+            log.info("... [truncated, {} total chars] ...", text.length());
+        }
+        log.info("========== {} EXTRACTED TEXT PREVIEW (END) ==========", method);
     }
 
     private ExtractionResult attemptOcr(Resource resource, String contentType) {

@@ -60,13 +60,25 @@ public class SessionDocumentIngestionService {
     }
 
     /**
-     * Ingests a document for a chat session.
+     * Ingests a document for a chat session using the default extraction strategy.
      *
      * @param sessionId The chat session ID
      * @param file The uploaded file
      * @return The created SessionDocument with processing status
      */
     public SessionDocument ingestDocument(String sessionId, MultipartFile file) throws IOException {
+        return ingestDocument(sessionId, file, null);
+    }
+
+    /**
+     * Ingests a document for a chat session using the specified extraction strategy.
+     *
+     * @param sessionId The chat session ID
+     * @param file The uploaded file
+     * @param strategy The extraction strategy to use (null for default)
+     * @return The created SessionDocument with processing status
+     */
+    public SessionDocument ingestDocument(String sessionId, MultipartFile file, ExtractionStrategy strategy) throws IOException {
         log.info("========== STARTING DOCUMENT INGESTION ==========");
         log.info("Session ID: {}", sessionId);
         log.info("File name: {}", file.getOriginalFilename());
@@ -101,9 +113,14 @@ public class SessionDocumentIngestionService {
 
             // Extract text
             log.info("========== STARTING TEXT EXTRACTION ==========");
+            log.info("Extraction strategy: {}", strategy != null ? strategy : "default");
             Resource fileResource = storageService.loadFile(sessionId, storedFileName);
-            HybridOCRService.ExtractionResult extractionResult =
-                hybridOCRService.extractText(fileResource, file.getContentType());
+            HybridOCRService.ExtractionResult extractionResult;
+            if (strategy != null) {
+                extractionResult = hybridOCRService.extractText(fileResource, file.getContentType(), strategy);
+            } else {
+                extractionResult = hybridOCRService.extractText(fileResource, file.getContentType());
+            }
 
             if (!extractionResult.success() || !extractionResult.hasText()) {
                 log.error("========== TEXT EXTRACTION FAILED ==========");

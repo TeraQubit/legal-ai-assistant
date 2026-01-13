@@ -3,6 +3,7 @@ package com.advansys.legal_ai_assistant.controller;
 import com.advansys.legal_ai_assistant.dto.SessionDocumentInfo;
 import com.advansys.legal_ai_assistant.dto.SessionDocumentUploadResponse;
 import com.advansys.legal_ai_assistant.model.SessionDocument;
+import com.advansys.legal_ai_assistant.service.ExtractionStrategy;
 import com.advansys.legal_ai_assistant.service.SessionDocumentIngestionService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,12 +35,14 @@ public class SessionDocumentController {
      *
      * @param file The document file to upload
      * @param sessionId The chat session ID
+     * @param extractionStrategy Optional extraction strategy (auto, tika, paddleocr, claude)
      * @return Upload response with processing status
      */
     @PostMapping("/upload")
     public ResponseEntity<SessionDocumentUploadResponse> uploadDocument(
             @RequestParam("file") MultipartFile file,
-            @RequestParam("sessionId") String sessionId) {
+            @RequestParam("sessionId") String sessionId,
+            @RequestParam(value = "extractionStrategy", required = false) String extractionStrategy) {
 
         log.info("########## DOCUMENT UPLOAD REQUEST RECEIVED ##########");
         log.info("Endpoint: POST /api/session/documents/upload");
@@ -48,12 +51,20 @@ public class SessionDocumentController {
         log.info("Content type: {}", file.getContentType());
         log.info("File size: {} bytes ({} KB)", file.getSize(), file.getSize() / 1024);
         log.info("File empty: {}", file.isEmpty());
+        log.info("Extraction strategy: {}", extractionStrategy != null ? extractionStrategy : "default");
+
+        // Parse extraction strategy
+        ExtractionStrategy strategy = null;
+        if (extractionStrategy != null && !extractionStrategy.isBlank()) {
+            strategy = ExtractionStrategy.fromValue(extractionStrategy);
+            log.info("Using extraction strategy: {}", strategy);
+        }
 
         long startTime = System.currentTimeMillis();
 
         try {
             log.info("Starting document ingestion...");
-            SessionDocument document = ingestionService.ingestDocument(sessionId, file);
+            SessionDocument document = ingestionService.ingestDocument(sessionId, file, strategy);
 
             long duration = System.currentTimeMillis() - startTime;
             log.info("Document ingestion completed in {}ms", duration);
