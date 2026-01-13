@@ -3,6 +3,8 @@ package com.advansys.legal_ai_assistant.service;
 import com.advansys.legal_ai_assistant.agent.AgentResponse;
 import com.advansys.legal_ai_assistant.agent.AgentType;
 import com.advansys.legal_ai_assistant.agent.LegalAgent;
+import com.advansys.legal_ai_assistant.memory.MemoryManager;
+import com.advansys.legal_ai_assistant.memory.UnifiedContext;
 import com.advansys.legal_ai_assistant.workflow.OrchestratorWorkersWorkflow;
 import com.advansys.legal_ai_assistant.workflow.RoutingWorkflow;
 import org.slf4j.Logger;
@@ -10,7 +12,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
-import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
@@ -29,23 +30,23 @@ public class AgentOrchestratorService {
     private final OrchestratorWorkersWorkflow orchestratorWorkflow;
     private final Map<AgentType, LegalAgent> agents;
     private final ChatMemory chatMemory;
-    private final SessionDocumentRetrievalService sessionDocumentRetrievalService;
+    private final MemoryManager memoryManager;
 
     public AgentOrchestratorService(
             RoutingWorkflow routingWorkflow,
             OrchestratorWorkersWorkflow orchestratorWorkflow,
             List<LegalAgent> agentList,
             ChatMemory chatMemory,
-            SessionDocumentRetrievalService sessionDocumentRetrievalService) {
+            MemoryManager memoryManager) {
         this.routingWorkflow = routingWorkflow;
         this.orchestratorWorkflow = orchestratorWorkflow;
         this.chatMemory = chatMemory;
-        this.sessionDocumentRetrievalService = sessionDocumentRetrievalService;
+        this.memoryManager = memoryManager;
 
         this.agents = agentList.stream()
             .collect(Collectors.toMap(LegalAgent::getAgentType, agent -> agent));
 
-        log.info("AgentOrchestratorService initialized with {} agents", agents.size());
+        log.info("AgentOrchestratorService initialized with {} agents and MemoryManager", agents.size());
     }
 
     public AgentResponse processRequest(String sessionId, String userInput) {
@@ -84,11 +85,11 @@ public class AgentOrchestratorService {
             // Process with selected agent (exclude current message from history)
             List<Message> historyWithoutCurrent = history.subList(0, Math.max(0, history.size() - 1));
 
-            // Inject session document context if available
-            List<Message> historyWithSessionContext = injectSessionDocumentContext(
+            // Build unified context using the new memory system
+            List<Message> messagesWithContext = buildContextualMessages(
                 sessionId, userInput, historyWithoutCurrent);
 
-            AgentResponse response = agent.process(userInput, historyWithSessionContext);
+            AgentResponse response = agent.process(userInput, messagesWithContext);
 
             // Save assistant response to memory
             if (response.success()) {
@@ -124,17 +125,17 @@ public class AgentOrchestratorService {
         // Process with selected agent
         List<Message> historyWithoutCurrent = history.subList(0, Math.max(0, history.size() - 1));
 
-        // Inject session document context if available
-        List<Message> historyWithSessionContext = injectSessionDocumentContext(
+        // Build unified context using the new memory system
+        List<Message> messagesWithContext = buildContextualMessages(
             sessionId, userInput, historyWithoutCurrent);
 
         StringBuilder responseBuilder = new StringBuilder();
         final AgentType finalAgentType = agent.getAgentType();
 
-        return agent.processStream(userInput, historyWithSessionContext)
+        return agent.processStream(userInput, messagesWithContext)
             .doOnSubscribe(s -> log.info("[ORCHESTRATOR] Stream subscribed for session: {}", sessionId))
             .doOnNext(chunk -> {
-                log.info("[ORCHESTRATOR] Emitting chunk for session {}: [{}]", sessionId, chunk);
+                log.debug("[ORCHESTRATOR] Emitting chunk for session {}: [{}]", sessionId, chunk);
                 if (chunk != null) {
                     responseBuilder.append(chunk);
                 }
@@ -159,6 +160,7 @@ public class AgentOrchestratorService {
     public void clearSession(String sessionId) {
         log.info("Clearing session: {}", sessionId);
         chatMemory.clear(sessionId);
+        memoryManager.clearSession(sessionId);
     }
 
     private String truncate(String text, int maxLength) {
@@ -167,38 +169,32 @@ public class AgentOrchestratorService {
     }
 
     /**
-     * Injects session document context into the conversation history if available.
-     * Session documents are user-uploaded files that should be used for context.
+     * Builds contextual messages using the unified memory system.
+     * Retrieves and combines context from all memory types:
+     * - Session documents (user uploads)
+     * - Episodic memory (conversation summaries)
+     * - Long-term memory (knowledge base)
      */
-    private List<Message> injectSessionDocumentContext(
+    private List<Message> buildContextualMessages(
             String sessionId, String userInput, List<Message> history) {
 
-        // Check if session has uploaded documents
-        if (!sessionDocumentRetrievalService.hasSessionDocuments(sessionId)) {
+        // Get unified context from all memory types
+        UnifiedContext unifiedContext = memoryManager.getUnifiedContext(sessionId, userInput, history);
+
+        if (unifiedContext.isEmpty()) {
+            log.debug("No additional context found for session '{}'", sessionId);
             return history;
         }
 
-        // Retrieve relevant context from session documents
-        String sessionContext = sessionDocumentRetrievalService.retrieveSessionContext(sessionId, userInput);
+        log.info("Building contextual messages for session '{}': {} contexts, {} tokens",
+            sessionId, unifiedContext.getContexts().size(), unifiedContext.getTotalTokensUsed());
 
-        if (sessionContext == null || sessionContext.isBlank()) {
-            return history;
-        }
+        // Build system messages from context
+        List<Message> contextMessages = memoryManager.buildContextMessages(unifiedContext);
 
-        log.info("Injecting session document context for session '{}' ({} chars)",
-            sessionId, sessionContext.length());
-
-        // Create a new list with session context injected as a system message at the beginning
-        List<Message> messagesWithContext = new ArrayList<>(history.size() + 1);
-
-        // Add session context as a system message first (so it appears before conversation history)
-        messagesWithContext.add(new SystemMessage(
-            "The user has uploaded the following documents for reference. " +
-            "Use this information to provide more accurate and relevant responses:\n\n" +
-            sessionContext
-        ));
-
-        // Add the rest of the conversation history
+        // Create a new list with context injected before conversation history
+        List<Message> messagesWithContext = new ArrayList<>(contextMessages.size() + history.size());
+        messagesWithContext.addAll(contextMessages);
         messagesWithContext.addAll(history);
 
         return messagesWithContext;

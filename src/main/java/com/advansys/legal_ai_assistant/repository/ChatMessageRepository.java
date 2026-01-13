@@ -14,4 +14,6 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
     void deleteBySessionId(String sessionId);
 
     long countBySessionId(String sessionId);
+
+    boolean existsBySessionId(String sessionId);
 }
