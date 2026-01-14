@@ -12,13 +12,6 @@ public enum ExtractionStrategy {
     TIKA("tika"),
 
     /**
-     * Use PaddleOCR for text extraction.
-     * Best for: Scanned PDFs, image-based documents.
-     * Requires PaddleOCR service to be running.
-     */
-    PADDLE_OCR("paddleocr"),
-
-    /**
      * Use Claude AI for PDF to Markdown conversion.
      * Best for: Complex documents, legal documents, documents with tables.
      * Produces well-structured markdown output.
@@ -27,10 +20,25 @@ public enum ExtractionStrategy {
     CLAUDE("claude"),
 
     /**
+     * Use OpenAI GPT-4o for PDF to Markdown conversion.
+     * Best for: Complex documents, legal documents, documents with tables.
+     * Converts PDF pages to images and uses vision capabilities.
+     * Requires OpenAI API key.
+     */
+    OPENAI("openai"),
+
+    /**
+     * Use Google Gemini for PDF to Markdown conversion.
+     * Best for: Complex documents, legal documents, documents with tables.
+     * Supports native PDF processing.
+     * Requires Google Cloud/Vertex AI credentials.
+     */
+    GEMINI("gemini"),
+
+    /**
      * Automatic selection based on document characteristics.
      * - First tries Tika
-     * - Falls back to PaddleOCR for scanned documents
-     * - Can be configured to prefer Claude for specific use cases
+     * - Falls back to AI extraction for complex documents
      */
     AUTO("auto");
 

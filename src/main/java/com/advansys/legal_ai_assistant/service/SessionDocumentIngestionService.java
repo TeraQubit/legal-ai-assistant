@@ -152,6 +152,19 @@ public class SessionDocumentIngestionService {
 
             document.setExtractedText(extractedText);
 
+            // Save markdown file for PDF documents extracted via AI
+            if (isPdfFile(file.getContentType()) && isAiExtractionMethod(extractionResult.extractionMethod())) {
+                try {
+                    String markdownFileName = storageService.saveMarkdownFile(
+                        sessionId, file.getOriginalFilename(), extractedText);
+                    document.setMarkdownFileName(markdownFileName);
+                    log.info("Markdown file saved: {}", markdownFileName);
+                } catch (IOException e) {
+                    log.warn("Failed to save markdown file: {}", e.getMessage());
+                    // Continue processing - markdown file is optional
+                }
+            }
+
             // Chunk the document
             log.info("========== STARTING DOCUMENT CHUNKING ==========");
             List<Document> chunks = chunkDocument(document, extractedText);
@@ -390,5 +403,23 @@ public class SessionDocumentIngestionService {
      */
     public int getMaxDocsPerSession() {
         return maxDocsPerSession;
+    }
+
+    /**
+     * Checks if the content type is a PDF file.
+     */
+    private boolean isPdfFile(String contentType) {
+        return "application/pdf".equals(contentType);
+    }
+
+    /**
+     * Checks if the extraction method is an AI-based method (gemini, claude, openai).
+     */
+    private boolean isAiExtractionMethod(String method) {
+        return method != null && (
+            method.equals("gemini") || 
+            method.equals("claude") || 
+            method.equals("openai")
+        );
     }
 }

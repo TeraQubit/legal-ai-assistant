@@ -23,6 +23,7 @@ public class SessionDocument {
     private LocalDateTime processedAt;
     private String errorMessage;
     private String storedFileName;
+    private String markdownFileName;
 
     public SessionDocument() {
         this.id = UUID.randomUUID().toString();
@@ -139,6 +140,18 @@ public class SessionDocument {
 
     public void setStoredFileName(String storedFileName) {
         this.storedFileName = storedFileName;
+    }
+
+    public String getMarkdownFileName() {
+        return markdownFileName;
+    }
+
+    public void setMarkdownFileName(String markdownFileName) {
+        this.markdownFileName = markdownFileName;
+    }
+
+    public boolean hasMarkdownFile() {
+        return markdownFileName != null && !markdownFileName.isEmpty();
     }
 
     public int getChunkCount() {

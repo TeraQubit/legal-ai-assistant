@@ -245,4 +245,65 @@ public class SessionDocumentStorageService {
         log.trace("Storage location: {}", storageLocation);
         return storageLocation;
     }
+
+    /**
+     * Saves markdown content to a file in the session directory.
+     *
+     * @param sessionId The session ID
+     * @param originalFileName The original PDF file name
+     * @param markdownContent The markdown content to save
+     * @return The saved markdown file name
+     */
+    public String saveMarkdownFile(String sessionId, String originalFileName, String markdownContent) throws IOException {
+        log.info("========== SAVING MARKDOWN FILE ==========");
+        log.info("Session ID: {}", sessionId);
+        log.info("Original file name: {}", originalFileName);
+        log.info("Markdown content length: {} characters", markdownContent.length());
+
+        Path sessionPath = getSessionPath(sessionId);
+        Files.createDirectories(sessionPath);
+
+        // Generate markdown file name from original file name
+        String baseName = originalFileName;
+        int dotIndex = originalFileName.lastIndexOf('.');
+        if (dotIndex > 0) {
+            baseName = originalFileName.substring(0, dotIndex);
+        }
+        String markdownFileName = UUID.randomUUID() + "_" + baseName + ".md";
+
+        Path markdownPath = sessionPath.resolve(markdownFileName);
+        log.debug("Markdown file path: {}", markdownPath);
+
+        long startTime = System.currentTimeMillis();
+        Files.writeString(markdownPath, markdownContent);
+        long duration = System.currentTimeMillis() - startTime;
+
+        log.info("Markdown file saved successfully:");
+        log.info("  - File name: {}", markdownFileName);
+        log.info("  - Path: {}", markdownPath);
+        log.info("  - Size: {} bytes", markdownContent.length());
+        log.info("  - Write time: {}ms", duration);
+        log.info("==========================================");
+
+        return markdownFileName;
+    }
+
+    /**
+     * Loads markdown content from a file.
+     *
+     * @param sessionId The session ID
+     * @param markdownFileName The markdown file name
+     * @return The markdown content
+     */
+    public String loadMarkdownFile(String sessionId, String markdownFileName) throws IOException {
+        Path markdownPath = getSessionPath(sessionId).resolve(markdownFileName).normalize();
+        log.debug("Loading markdown file: {}", markdownPath);
+
+        if (!Files.exists(markdownPath)) {
+            log.error("Markdown file not found: {}", markdownPath);
+            throw new IOException("Markdown file not found: " + markdownFileName);
+        }
+
+        return Files.readString(markdownPath);
+    }
 }

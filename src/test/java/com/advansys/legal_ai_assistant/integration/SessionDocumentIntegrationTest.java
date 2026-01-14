@@ -54,9 +54,6 @@ class SessionDocumentIntegrationTest {
     @MockBean
     private EmbeddingModel embeddingModel;
 
-    @MockBean
-    private PaddleOCRClient paddleOCRClient;
-
     private static final String TEST_SESSION_ID = "test-session-123";
 
     @BeforeAll
@@ -83,7 +80,6 @@ class SessionDocumentIntegrationTest {
         if (tempDir == null) {
             tempDir = Files.createTempDirectory("session-docs-test");
         }
-        registry.add("paddleocr.enabled", () -> "false");
         registry.add("legal.session-documents.max-per-session", () -> "3");
         registry.add("legal.session-documents.max-size", () -> "10485760");
         registry.add("legal.session-documents.storage-path", () -> tempDir.toString());

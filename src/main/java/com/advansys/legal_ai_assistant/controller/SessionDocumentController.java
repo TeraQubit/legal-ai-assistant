@@ -35,7 +35,7 @@ public class SessionDocumentController {
      *
      * @param file The document file to upload
      * @param sessionId The chat session ID
-     * @param extractionStrategy Optional extraction strategy (auto, tika, paddleocr, claude)
+     * @param extractionStrategy Optional extraction strategy (auto, tika, claude, openai, gemini)
      * @return Upload response with processing status
      */
     @PostMapping("/upload")

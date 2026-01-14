@@ -13,8 +13,9 @@ import java.util.stream.Collectors;
 /**
  * Hybrid text extraction service that supports multiple extraction methods:
  * - Tika: Primary method for text-based documents
- * - PaddleOCR: Fallback for scanned/image-based PDFs
  * - Claude: AI-powered PDF to Markdown conversion for complex documents
+ * - OpenAI: AI-powered PDF to Markdown conversion via image processing
+ * - Gemini: AI-powered PDF to Markdown conversion with native PDF support
  */
 @Service
 public class HybridOCRService {
@@ -22,24 +23,28 @@ public class HybridOCRService {
     private static final Logger log = LoggerFactory.getLogger(HybridOCRService.class);
 
     private static final String EXTRACTION_METHOD_TIKA = "tika";
-    private static final String EXTRACTION_METHOD_PADDLEOCR = "paddleocr";
     private static final String EXTRACTION_METHOD_CLAUDE = "claude";
+    private static final String EXTRACTION_METHOD_OPENAI = "openai";
+    private static final String EXTRACTION_METHOD_GEMINI = "gemini";
 
     private final DocumentParserService tikaParser;
-    private final PaddleOCRClient paddleOCRClient;
     private final ClaudePDFExtractionService claudeExtractionService;
+    private final OpenAIPDFExtractionService openAIExtractionService;
+    private final GeminiPDFExtractionService geminiExtractionService;
     private final int minTextThreshold;
     private final ExtractionStrategy defaultStrategy;
 
     public HybridOCRService(
             DocumentParserService tikaParser,
-            PaddleOCRClient paddleOCRClient,
             ClaudePDFExtractionService claudeExtractionService,
-            @Value("${paddleocr.min-text-threshold:50}") int minTextThreshold,
+            OpenAIPDFExtractionService openAIExtractionService,
+            GeminiPDFExtractionService geminiExtractionService,
+            @Value("${extraction.min-text-threshold:50}") int minTextThreshold,
             @Value("${extraction.default-strategy:auto}") String defaultStrategy) {
         this.tikaParser = tikaParser;
-        this.paddleOCRClient = paddleOCRClient;
         this.claudeExtractionService = claudeExtractionService;
+        this.openAIExtractionService = openAIExtractionService;
+        this.geminiExtractionService = geminiExtractionService;
         this.minTextThreshold = minTextThreshold;
         this.defaultStrategy = ExtractionStrategy.fromValue(defaultStrategy);
 
@@ -48,10 +53,6 @@ public class HybridOCRService {
 
     /**
      * Extracts text from a document using a hybrid approach with the default strategy.
-     *
-     * @param resource The file resource to process
-     * @param contentType The MIME type of the file
-     * @return ExtractionResult containing extracted text and metadata
      */
     public ExtractionResult extractText(Resource resource, String contentType) {
         return extractText(resource, contentType, defaultStrategy);
@@ -59,17 +60,6 @@ public class HybridOCRService {
 
     /**
      * Extracts text from a document using the specified extraction strategy.
-     *
-     * Strategies:
-     * - CLAUDE: Uses Claude AI for PDF to Markdown conversion (best quality)
-     * - TIKA: Uses Apache Tika (fast, for text-based documents)
-     * - PADDLE_OCR: Uses PaddleOCR (for scanned documents)
-     * - AUTO: Tries Tika first, falls back to PaddleOCR for poor extractions
-     *
-     * @param resource The file resource to process
-     * @param contentType The MIME type of the file
-     * @param strategy The extraction strategy to use
-     * @return ExtractionResult containing extracted text and metadata
      */
     public ExtractionResult extractText(Resource resource, String contentType, ExtractionStrategy strategy) {
         log.info("========== HYBRID TEXT EXTRACTION STARTED ==========");
@@ -79,7 +69,6 @@ public class HybridOCRService {
 
         boolean isPdf = isPdfFile(contentType, resource.getFilename());
 
-        // Handle specific strategy requests
         switch (strategy) {
             case CLAUDE:
                 if (isPdf) {
@@ -91,14 +80,18 @@ public class HybridOCRService {
             case TIKA:
                 return extractWithTika(resource);
 
-            case PADDLE_OCR:
+            case OPENAI:
                 if (isPdf) {
-                    ExtractionResult ocrResult = attemptOcr(resource, contentType);
-                    if (ocrResult != null && ocrResult.success()) {
-                        return ocrResult;
-                    }
+                    return extractWithOpenAI(resource);
                 }
-                log.warn("PaddleOCR extraction failed or not applicable, falling back to Tika");
+                log.warn("OpenAI extraction only supports PDF files, falling back to Tika");
+                return extractWithTika(resource);
+
+            case GEMINI:
+                if (isPdf) {
+                    return extractWithGemini(resource);
+                }
+                log.warn("Gemini extraction only supports PDF files, falling back to Tika");
                 return extractWithTika(resource);
 
             case AUTO:
@@ -107,9 +100,6 @@ public class HybridOCRService {
         }
     }
 
-    /**
-     * Extracts text using Claude AI (PDF to Markdown conversion).
-     */
     private ExtractionResult extractWithClaude(Resource resource) {
         log.info("Using Claude for PDF to Markdown extraction...");
 
@@ -131,9 +121,48 @@ public class HybridOCRService {
         return new ExtractionResult(false, null, EXTRACTION_METHOD_CLAUDE, 0, claudeResult.error());
     }
 
-    /**
-     * Extracts text using Apache Tika.
-     */
+    private ExtractionResult extractWithOpenAI(Resource resource) {
+        log.info("Using OpenAI for PDF to Markdown extraction...");
+
+        if (!openAIExtractionService.isEnabled()) {
+            log.warn("OpenAI PDF extraction is disabled");
+            return new ExtractionResult(false, null, EXTRACTION_METHOD_OPENAI, 0,
+                "OpenAI PDF extraction is disabled");
+        }
+
+        OpenAIPDFExtractionService.ExtractionResult openAIResult =
+            openAIExtractionService.extractToMarkdown(resource);
+
+        if (openAIResult.success() && openAIResult.hasContent()) {
+            log.info("OpenAI extraction successful: {} characters", openAIResult.getContentLength());
+            return new ExtractionResult(true, openAIResult.markdown(), EXTRACTION_METHOD_OPENAI, 1, null);
+        }
+
+        log.warn("OpenAI extraction failed: {}", openAIResult.error());
+        return new ExtractionResult(false, null, EXTRACTION_METHOD_OPENAI, 0, openAIResult.error());
+    }
+
+    private ExtractionResult extractWithGemini(Resource resource) {
+        log.info("Using Gemini for PDF to Markdown extraction...");
+
+        if (!geminiExtractionService.isEnabled()) {
+            log.warn("Gemini PDF extraction is disabled");
+            return new ExtractionResult(false, null, EXTRACTION_METHOD_GEMINI, 0,
+                "Gemini PDF extraction is disabled");
+        }
+
+        GeminiPDFExtractionService.ExtractionResult geminiResult =
+            geminiExtractionService.extractToMarkdown(resource);
+
+        if (geminiResult.success() && geminiResult.hasContent()) {
+            log.info("Gemini extraction successful: {} characters", geminiResult.getContentLength());
+            return new ExtractionResult(true, geminiResult.markdown(), EXTRACTION_METHOD_GEMINI, 1, null);
+        }
+
+        log.warn("Gemini extraction failed: {}", geminiResult.error());
+        return new ExtractionResult(false, null, EXTRACTION_METHOD_GEMINI, 0, geminiResult.error());
+    }
+
     private ExtractionResult extractWithTika(Resource resource) {
         log.info("Using Tika for text extraction...");
         long startTime = System.currentTimeMillis();
@@ -159,34 +188,29 @@ public class HybridOCRService {
         }
     }
 
-    /**
-     * Extracts text using AUTO strategy (Tika first, then PaddleOCR if needed).
-     */
     private ExtractionResult extractWithAutoStrategy(Resource resource, String contentType, boolean isPdf) {
         log.info("Using AUTO strategy for extraction...");
 
-        // Step 1: Try Tika
+        // Try Tika first
         ExtractionResult tikaResult = extractWithTika(resource);
 
         if (tikaResult.success()) {
-            // Check if extraction quality is good enough
             if (!isPdf || !isTextExtractionPoor(tikaResult.text(), tikaResult.pageCount())) {
                 log.info("Tika extraction quality is good, using Tika result");
                 return tikaResult;
             }
-            log.info("Tika extraction quality is poor, trying alternatives...");
+            log.info("Tika extraction quality is poor, trying AI extraction...");
         }
 
-        // Step 2: For PDFs with poor Tika extraction, try PaddleOCR
-        if (isPdf) {
-            ExtractionResult ocrResult = attemptOcr(resource, contentType);
-            if (ocrResult != null && ocrResult.success()) {
-                log.info("PaddleOCR extraction successful");
-                return ocrResult;
+        // For PDFs with poor Tika extraction, try Gemini (or other AI services)
+        if (isPdf && geminiExtractionService.isEnabled()) {
+            ExtractionResult geminiResult = extractWithGemini(resource);
+            if (geminiResult.success()) {
+                return geminiResult;
             }
         }
 
-        // Step 3: Return Tika result if it had any success
+        // Return Tika result if it had any success
         if (tikaResult.success() && tikaResult.text() != null) {
             log.info("Falling back to Tika result (best available)");
             return tikaResult;
@@ -196,9 +220,6 @@ public class HybridOCRService {
         return new ExtractionResult(false, null, null, 0, "All extraction methods failed");
     }
 
-    /**
-     * Logs a preview of extracted text.
-     */
     private void logTextPreview(String method, String text) {
         if (text == null || text.isEmpty()) {
             return;
@@ -213,99 +234,29 @@ public class HybridOCRService {
         log.info("========== {} EXTRACTED TEXT PREVIEW (END) ==========", method);
     }
 
-    private ExtractionResult attemptOcr(Resource resource, String contentType) {
-        log.info("Checking PaddleOCR availability...");
-
-        if (!paddleOCRClient.isEnabled()) {
-            log.info("PaddleOCR is disabled in configuration");
-            return null;
-        }
-        log.debug("PaddleOCR is enabled");
-
-        if (!paddleOCRClient.isAvailable()) {
-            log.warn("PaddleOCR service is not available (health check failed)");
-            return null;
-        }
-        log.info("PaddleOCR service is available");
-
-        try {
-            log.info("Sending document to PaddleOCR for processing...");
-            long ocrStartTime = System.currentTimeMillis();
-
-            PaddleOCRClient.OCRResult ocrResult = paddleOCRClient.performOCR(resource, contentType);
-
-            long ocrDuration = System.currentTimeMillis() - ocrStartTime;
-            log.info("PaddleOCR processing completed in {}ms", ocrDuration);
-
-            if (ocrResult.success() && ocrResult.hasText()) {
-                log.info("OCR extraction successful:");
-                log.info("  - Pages: {}", ocrResult.pages());
-                log.info("  - Characters: {}", ocrResult.getTextLength());
-                log.info("  - Confidence: {}", ocrResult.confidence());
-                log.info("  - Processing time: {}ms", ocrDuration);
-
-                return new ExtractionResult(
-                    true,
-                    ocrResult.text(),
-                    EXTRACTION_METHOD_PADDLEOCR,
-                    ocrResult.pages(),
-                    null
-                );
-            } else {
-                log.warn("OCR returned no text. Success: {}, Has text: {}, Error: {}",
-                    ocrResult.success(), ocrResult.hasText(), ocrResult.error());
-                return new ExtractionResult(false, null, EXTRACTION_METHOD_PADDLEOCR, 0, ocrResult.error());
-            }
-        } catch (Exception e) {
-            log.error("OCR processing error: {} - {}", e.getClass().getSimpleName(), e.getMessage());
-            return new ExtractionResult(false, null, EXTRACTION_METHOD_PADDLEOCR, 0, e.getMessage());
-        }
-    }
-
-    /**
-     * Checks if the text extraction from Tika is poor (likely a scanned document).
-     */
     private boolean isTextExtractionPoor(String text, int pageCount) {
-        log.debug("Evaluating text extraction quality...");
-
         if (text == null || text.isBlank()) {
-            log.info("Text extraction quality: POOR (no text or blank text)");
             return true;
         }
 
-        // Calculate characters per page
         int totalChars = text.trim().length();
         int pages = Math.max(1, pageCount);
         int charsPerPage = totalChars / pages;
 
         boolean isPoor = charsPerPage < minTextThreshold;
-
-        log.info("Text extraction quality analysis:");
-        log.info("  - Total characters: {}", totalChars);
-        log.info("  - Page count: {}", pages);
-        log.info("  - Characters per page: {}", charsPerPage);
-        log.info("  - Threshold: {} chars/page", minTextThreshold);
-        log.info("  - Quality: {}", isPoor ? "POOR (below threshold, OCR recommended)" : "GOOD (above threshold)");
+        log.info("Text quality: {} chars/page (threshold: {}), quality: {}",
+            charsPerPage, minTextThreshold, isPoor ? "POOR" : "GOOD");
 
         return isPoor;
     }
 
-    /**
-     * Checks if the file is a PDF based on content type and filename.
-     */
     private boolean isPdfFile(String contentType, String filename) {
         if ("application/pdf".equals(contentType)) {
             return true;
         }
-        if (filename != null && filename.toLowerCase().endsWith(".pdf")) {
-            return true;
-        }
-        return false;
+        return filename != null && filename.toLowerCase().endsWith(".pdf");
     }
 
-    /**
-     * Result of text extraction operation.
-     */
     public record ExtractionResult(
         boolean success,
         String text,
