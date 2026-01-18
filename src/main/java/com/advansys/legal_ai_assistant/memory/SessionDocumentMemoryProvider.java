@@ -60,6 +60,21 @@ public class SessionDocumentMemoryProvider implements MemoryProvider {
             return Collections.emptyList();
         }
 
+        List<MemoryContext> contexts = new ArrayList<>();
+        int usedTokens = 0;
+
+        // ALWAYS include document headers first (first chunk of each document)
+        // This ensures the LLM always knows what documents are available
+        if (config.isAlwaysIncludeDocumentHeaders()) {
+            int headerBudget = Math.min(config.getDocumentHeaderTokenBudget(), maxTokens / 2);
+            List<MemoryContext> headers = getDocumentHeaders(chunks, headerBudget);
+            contexts.addAll(headers);
+            usedTokens = headers.stream().mapToInt(MemoryContext::getEstimatedTokens).sum();
+            log.debug("Included {} document headers ({} tokens)", headers.size(), usedTokens);
+        }
+
+        int remainingTokens = maxTokens - usedTokens;
+
         // Check if query explicitly references documents
         boolean explicitDocumentReference = isDocumentReference(query);
         log.debug("Explicit document reference detected: {}", explicitDocumentReference);
@@ -71,15 +86,23 @@ public class SessionDocumentMemoryProvider implements MemoryProvider {
         } catch (Exception e) {
             log.error("Failed to generate query embedding: {}", e.getMessage());
             // Fallback to returning document content without semantic search
-            if (explicitDocumentReference) {
-                return getFallbackContext(sessionId, chunks, maxTokens);
+            if (explicitDocumentReference || config.isAlwaysIncludeDocumentHeaders()) {
+                List<MemoryContext> fallback = getFallbackContext(sessionId, chunks, remainingTokens);
+                contexts.addAll(fallback);
             }
-            return Collections.emptyList();
+            return contexts;
         }
 
-        // Calculate similarity scores
+        // Get IDs of chunks already included as headers
+        Set<String> includedChunkIds = contexts.stream()
+            .map(c -> (String) c.getMetadata("chunk_id"))
+            .filter(Objects::nonNull)
+            .collect(Collectors.toSet());
+
+        // Calculate similarity scores for remaining chunks
         List<ScoredChunk> scoredChunks = chunks.stream()
             .filter(SessionDocumentChunk::hasEmbedding)
+            .filter(chunk -> !includedChunkIds.contains(chunk.getId()))
             .map(chunk -> new ScoredChunk(chunk, cosineSimilarity(queryEmbedding, chunk.getEmbedding())))
             .sorted(Comparator.comparingDouble(ScoredChunk::score).reversed())
             .toList();
@@ -104,11 +127,96 @@ public class SessionDocumentMemoryProvider implements MemoryProvider {
         // If no chunks match but user explicitly references document, use fallback
         if (relevantChunks.isEmpty() && explicitDocumentReference && config.isEnableDocumentFallback()) {
             log.info("No chunks above threshold but explicit reference detected - using fallback");
-            return getFallbackContext(sessionId, chunks, maxTokens);
+            List<MemoryContext> fallback = getFallbackContext(sessionId, chunks, remainingTokens);
+            // Only add chunks not already included
+            for (MemoryContext ctx : fallback) {
+                String chunkId = (String) ctx.getMetadata("chunk_id");
+                if (chunkId == null || !includedChunkIds.contains(chunkId)) {
+                    contexts.add(ctx);
+                }
+            }
+            return contexts;
         }
 
-        // Convert to MemoryContext with token limits
-        return buildContexts(relevantChunks, maxTokens);
+        // Add relevant chunks within token limits
+        contexts.addAll(buildContexts(relevantChunks, remainingTokens));
+        return contexts;
+    }
+
+    /**
+     * Gets the first chunk of each document as a "header" so the LLM always knows what documents exist.
+     */
+    private List<MemoryContext> getDocumentHeaders(List<SessionDocumentChunk> chunks, int maxTokens) {
+        // Group chunks by document
+        Map<String, List<SessionDocumentChunk>> byDocument = chunks.stream()
+            .collect(Collectors.groupingBy(SessionDocumentChunk::getDocumentId));
+
+        List<MemoryContext> headers = new ArrayList<>();
+        int tokenCount = 0;
+
+        for (Map.Entry<String, List<SessionDocumentChunk>> entry : byDocument.entrySet()) {
+            List<SessionDocumentChunk> docChunks = entry.getValue();
+
+            // Get the first chunk (chunk index 0 or lowest)
+            SessionDocumentChunk firstChunk = docChunks.stream()
+                .min(Comparator.comparingInt(SessionDocumentChunk::getChunkIndex))
+                .orElse(null);
+
+            if (firstChunk == null) continue;
+
+            int chunkTokens = estimateTokens(firstChunk.getText());
+            if (tokenCount + chunkTokens > maxTokens) {
+                // Try to include at least a truncated version
+                if (headers.isEmpty() && chunkTokens > 0) {
+                    String truncatedText = truncateToTokens(firstChunk.getText(), maxTokens - tokenCount);
+                    MemoryContext ctx = MemoryContext.builder()
+                        .id("session-doc-header-" + firstChunk.getId())
+                        .type(MemoryType.SESSION_DOCUMENT)
+                        .content(truncatedText)
+                        .relevanceScore(1.0) // Headers are always relevant
+                        .priority(0) // Highest priority
+                        .timestamp(Instant.now())
+                        .metadata("file_name", firstChunk.getMetadata().getOrDefault("file_name", "Unknown"))
+                        .metadata("document_id", firstChunk.getDocumentId())
+                        .metadata("chunk_id", firstChunk.getId())
+                        .metadata("chunk_index", firstChunk.getChunkIndex())
+                        .metadata("is_header", true)
+                        .build();
+                    headers.add(ctx);
+                }
+                break;
+            }
+
+            MemoryContext ctx = MemoryContext.builder()
+                .id("session-doc-header-" + firstChunk.getId())
+                .type(MemoryType.SESSION_DOCUMENT)
+                .content(firstChunk.getText())
+                .relevanceScore(1.0) // Headers are always relevant
+                .priority(0) // Highest priority
+                .timestamp(Instant.now())
+                .metadata("file_name", firstChunk.getMetadata().getOrDefault("file_name", "Unknown"))
+                .metadata("document_id", firstChunk.getDocumentId())
+                .metadata("chunk_id", firstChunk.getId())
+                .metadata("chunk_index", firstChunk.getChunkIndex())
+                .metadata("is_header", true)
+                .build();
+
+            headers.add(ctx);
+            tokenCount += chunkTokens;
+        }
+
+        return headers;
+    }
+
+    /**
+     * Truncates text to approximately the given number of tokens.
+     */
+    private String truncateToTokens(String text, int maxTokens) {
+        if (maxTokens <= 0) return "";
+        // Rough estimate: 4 chars per token
+        int maxChars = maxTokens * 4;
+        if (text.length() <= maxChars) return text;
+        return text.substring(0, maxChars) + "...";
     }
 
     /**
@@ -193,6 +301,7 @@ public class SessionDocumentMemoryProvider implements MemoryProvider {
             .timestamp(Instant.now())
             .metadata("file_name", fileName)
             .metadata("document_id", chunk.getDocumentId())
+            .metadata("chunk_id", chunk.getId())
             .metadata("chunk_index", chunk.getChunkIndex())
             .build();
     }

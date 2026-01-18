@@ -62,6 +62,17 @@ public class MemoryConfig {
      */
     private boolean summarizationEnabled = true;
 
+    /**
+     * Always include document headers (first chunk of each document) in context.
+     * Ensures the LLM knows what documents are available even for follow-up questions.
+     */
+    private boolean alwaysIncludeDocumentHeaders = true;
+
+    /**
+     * Maximum tokens to reserve for document headers when alwaysIncludeDocumentHeaders is true.
+     */
+    private int documentHeaderTokenBudget = 500;
+
     // Getters and setters
 
     public int getMaxContextTokens() {
@@ -142,5 +153,21 @@ public class MemoryConfig {
 
     public void setSummarizationEnabled(boolean summarizationEnabled) {
         this.summarizationEnabled = summarizationEnabled;
+    }
+
+    public boolean isAlwaysIncludeDocumentHeaders() {
+        return alwaysIncludeDocumentHeaders;
+    }
+
+    public void setAlwaysIncludeDocumentHeaders(boolean alwaysIncludeDocumentHeaders) {
+        this.alwaysIncludeDocumentHeaders = alwaysIncludeDocumentHeaders;
+    }
+
+    public int getDocumentHeaderTokenBudget() {
+        return documentHeaderTokenBudget;
+    }
+
+    public void setDocumentHeaderTokenBudget(int documentHeaderTokenBudget) {
+        this.documentHeaderTokenBudget = documentHeaderTokenBudget;
     }
 }
