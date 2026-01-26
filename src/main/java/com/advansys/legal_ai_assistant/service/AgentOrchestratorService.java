@@ -7,6 +7,7 @@ import com.advansys.legal_ai_assistant.memory.MemoryManager;
 import com.advansys.legal_ai_assistant.memory.UnifiedContext;
 import com.advansys.legal_ai_assistant.workflow.OrchestratorWorkersWorkflow;
 import com.advansys.legal_ai_assistant.workflow.RoutingWorkflow;
+import com.advansys.legal_ai_assistant.util.SessionIdUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.memory.ChatMemory;
@@ -19,6 +20,7 @@ import reactor.core.publisher.Flux;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Service
@@ -104,21 +106,29 @@ public class AgentOrchestratorService {
         }
     }
 
+    public AgentResponse processRequest(String sessionId, UUID userId, String userInput) {
+        String userSessionId = SessionIdUtils.buildUserSessionId(userId, sessionId);
+        return processRequest(userSessionId, userInput);
+    }
+
     public Flux<String> streamRequest(String sessionId, String userInput) {
-        log.info("Streaming request for session {}: {}", sessionId, truncate(userInput, 100));
+        log.info("[ORCHESTRATOR] ===== STREAM REQUEST START =====");
+        log.info("[ORCHESTRATOR] Session: {}, Input: {}", sessionId, truncate(userInput, 100));
 
         // Save user message to memory
         chatMemory.add(sessionId, List.of(new UserMessage(userInput)));
 
         // Get conversation history
         List<Message> history = chatMemory.get(sessionId);
+        log.info("[ORCHESTRATOR] Retrieved {} messages from history", history.size());
 
         // For streaming, always use simple routing (complex tasks don't stream well)
         AgentType targetAgent = routingWorkflow.route(userInput);
-        log.info("Streaming via: {}", targetAgent.getDisplayName());
+        log.info("[ORCHESTRATOR] Routing to agent: {}", targetAgent.getDisplayName());
 
         LegalAgent agent = agents.get(targetAgent);
         if (agent == null) {
+            log.warn("[ORCHESTRATOR] Target agent not found, falling back to GENERAL_LEGAL");
             agent = agents.get(AgentType.GENERAL_LEGAL);
         }
 
@@ -129,24 +139,40 @@ public class AgentOrchestratorService {
         List<Message> messagesWithContext = buildContextualMessages(
             sessionId, userInput, historyWithoutCurrent);
 
+        log.info("[ORCHESTRATOR] Context messages built. Total messages: {}", messagesWithContext.size());
+
         StringBuilder responseBuilder = new StringBuilder();
         final AgentType finalAgentType = agent.getAgentType();
 
         return agent.processStream(userInput, messagesWithContext)
-            .doOnSubscribe(s -> log.info("[ORCHESTRATOR] Stream subscribed for session: {}", sessionId))
+            .doOnSubscribe(s -> log.info("[ORCHESTRATOR] ===== AGENT STREAM SUBSCRIBED for session: {} =====", sessionId))
             .doOnNext(chunk -> {
-                log.debug("[ORCHESTRATOR] Emitting chunk for session {}: [{}]", sessionId, chunk);
+                log.info("[ORCHESTRATOR] Chunk received - Length: {}, Content: [{}]",
+                    chunk != null ? chunk.length() : 0, chunk);
                 if (chunk != null) {
                     responseBuilder.append(chunk);
                 }
             })
             .doOnComplete(() -> {
                 String finalResponse = responseBuilder.toString();
-                log.info("[ORCHESTRATOR] Stream complete for session {}. Agent: {}, Length: {}",
+                log.info("[ORCHESTRATOR] ===== STREAM COMPLETE =====");
+                log.info("[ORCHESTRATOR] Session: {}, Agent: {}, Total Response Length: {}",
                     sessionId, finalAgentType, finalResponse.length());
+                log.info("[ORCHESTRATOR] Final Response: {}", finalResponse);
                 chatMemory.add(sessionId, List.of(new AssistantMessage(finalResponse)));
             })
-            .doOnError(e -> log.error("[ORCHESTRATOR] Stream error for session {}: {}", sessionId, e.getMessage()));
+            .doOnError(e -> {
+                log.error("[ORCHESTRATOR] ===== STREAM ERROR =====");
+                log.error("[ORCHESTRATOR] Session: {}", sessionId);
+                log.error("[ORCHESTRATOR] Error type: {}", e.getClass().getName());
+                log.error("[ORCHESTRATOR] Error message: {}", e.getMessage());
+                log.error("[ORCHESTRATOR] Full stack trace: ", e);
+            });
+    }
+
+    public Flux<String> streamRequest(String sessionId, UUID userId, String userInput) {
+        String userSessionId = SessionIdUtils.buildUserSessionId(userId, sessionId);
+        return streamRequest(userSessionId, userInput);
     }
 
     public AgentType getRouteForQuery(String userInput) {
@@ -161,6 +187,11 @@ public class AgentOrchestratorService {
         log.info("Clearing session: {}", sessionId);
         chatMemory.clear(sessionId);
         memoryManager.clearSession(sessionId);
+    }
+
+    public void clearSession(String sessionId, UUID userId) {
+        String userSessionId = SessionIdUtils.buildUserSessionId(userId, sessionId);
+        clearSession(userSessionId);
     }
 
     private String truncate(String text, int maxLength) {

@@ -24,25 +24,63 @@ public abstract class AbstractLegalAgent implements LegalAgent {
 
     @Override
     public AgentResponse process(String userInput, List<Message> conversationHistory) {
-        log.info("[{}] Processing request: {}", getName(), truncate(userInput, 100));
+        log.info("[{}] ===== PROCESSING REQUEST (SYNC) =====", getName());
+        log.info("[{}] Input: {}", getName(), truncate(userInput, 100));
+        log.info("[{}] History size: {}", getName(), conversationHistory.size());
 
         try {
             List<Message> messages = buildMessages(userInput, conversationHistory);
             Prompt prompt = new Prompt(messages);
+
+            log.info("[{}] Calling ChatModel with {} messages", getName(), messages.size());
+            log.info("[{}] ===== PROMPT TO BE SENT TO AI MODEL =====", getName());
+            for (int i = 0; i < messages.size(); i++) {
+                Message msg = messages.get(i);
+                log.info("[{}] Message {}: Type={}, Content={}", getName(), i,
+                    msg.getClass().getSimpleName(), truncate(msg.getText(), 200));
+            }
+            log.info("[{}] ===== END OF PROMPT =====", getName());
+            log.info("[{}] Sending request to OpenAI API...", getName());
 
             String response = chatModel.call(prompt)
                 .getResult()
                 .getOutput()
                 .getText();
 
-            log.info("[{}] Completed processing. Response length: {}", getName(), response.length());
+            log.info("[{}] ===== RESPONSE RECEIVED =====", getName());
+            log.info("[{}] Response length: {}", getName(), response.length());
+            log.info("[{}] Response: {}", getName(), response);
 
             return AgentResponse.success(response, getAgentType(), Map.of(
                 "inputLength", userInput.length(),
                 "historySize", conversationHistory.size()
             ));
         } catch (Exception e) {
-            log.error("[{}] Error processing request: {}", getName(), e.getMessage(), e);
+            log.error("[{}] ===== ERROR PROCESSING REQUEST FROM OPENAI API =====", getName());
+            log.error("[{}] Error class: {}", getName(), e.getClass().getName());
+            log.error("[{}] Error message: {}", getName(), e.getMessage());
+            if (e.getCause() != null) {
+                log.error("[{}] Caused by: {} - {}", getName(),
+                    e.getCause().getClass().getName(), e.getCause().getMessage());
+            }
+            log.error("[{}] Full stack trace: ", getName(), e);
+
+            // Check for common OpenAI API errors
+            String errorMsg = e.getMessage();
+            if (errorMsg != null) {
+                if (errorMsg.contains("401") || errorMsg.contains("Unauthorized")) {
+                    log.error("[{}] *** AUTHENTICATION ERROR - API Key is invalid or missing ***", getName());
+                } else if (errorMsg.contains("429") || errorMsg.contains("rate limit")) {
+                    log.error("[{}] *** RATE LIMIT ERROR - Too many requests ***", getName());
+                } else if (errorMsg.contains("403") || errorMsg.contains("Forbidden")) {
+                    log.error("[{}] *** PERMISSION ERROR - API Key lacks access to this model ***", getName());
+                } else if (errorMsg.contains("timeout")) {
+                    log.error("[{}] *** TIMEOUT ERROR - Request took too long ***", getName());
+                } else if (errorMsg.contains("Connection") || errorMsg.contains("network")) {
+                    log.error("[{}] *** NETWORK ERROR - Cannot connect to OpenAI API ***", getName());
+                }
+            }
+            log.error("[{}] ===== END OF ERROR DETAILS =====", getName());
             return AgentResponse.error("Failed to process request: " + e.getMessage(), getAgentType());
         }
     }
@@ -54,10 +92,48 @@ public abstract class AbstractLegalAgent implements LegalAgent {
         List<Message> messages = buildMessages(userInput, conversationHistory);
         Prompt prompt = new Prompt(messages);
 
+        log.info("[{}] Stream - Message count: {}", getName(), messages.size());
+        log.info("[{}] ===== PROMPT TO BE SENT TO AI MODEL =====", getName());
+        for (int i = 0; i < messages.size(); i++) {
+            Message msg = messages.get(i);
+            log.info("[{}] Message {}: Type={}, Content={}", getName(), i,
+                msg.getClass().getSimpleName(), truncate(msg.getText(), 200));
+        }
+        log.info("[{}] ===== END OF PROMPT =====", getName());
+        log.info("[{}] Calling chatModel.stream() to connect to OpenAI API...", getName());
+
         StringBuilder fullResponse = new StringBuilder();
 
         return chatModel.stream(prompt)
-            .doOnSubscribe(s -> log.debug("[{}] Stream subscription started", getName()))
+            .doOnSubscribe(s -> {
+                log.info("[{}] ===== STREAM SUBSCRIPTION STARTED =====", getName());
+                log.info("[{}] Successfully connected to OpenAI API, waiting for response chunks...", getName());
+            })
+            .doOnNext(response -> {
+                log.info("[{}] ===== RAW RESPONSE CHUNK RECEIVED FROM OPENAI =====", getName());
+                log.info("[{}] Response object: {}", getName(), response);
+                if (response != null) {
+                    log.info("[{}] Response.getResult(): {}", getName(), response.getResult());
+                    if (response.getResult() != null) {
+                        log.info("[{}] Response.getResult().getOutput(): {}", getName(), response.getResult().getOutput());
+                        if (response.getResult().getOutput() != null) {
+                            String content = response.getResult().getOutput().getText();
+                            log.info("[{}] Chunk content (length={}): [{}]", getName(),
+                                content != null ? content.length() : 0, content);
+                            if (content != null && !content.isEmpty()) {
+                                fullResponse.append(content);
+                            }
+                        } else {
+                            log.warn("[{}] Response.getResult().getOutput() is NULL", getName());
+                        }
+                    } else {
+                        log.warn("[{}] Response.getResult() is NULL", getName());
+                    }
+                } else {
+                    log.warn("[{}] Response object is NULL", getName());
+                }
+                log.info("[{}] ===== END OF CHUNK PROCESSING =====", getName());
+            })
             .map(response -> {
                 if (response.getResult() != null && response.getResult().getOutput() != null) {
                     String content = response.getResult().getOutput().getText();
@@ -69,9 +145,36 @@ public abstract class AbstractLegalAgent implements LegalAgent {
                 }
                 return "";
             })
-            .doOnError(e -> log.error("[{}] Stream error: {}", getName(), e.getMessage(), e))
+            .doOnError(e -> {
+                log.error("[{}] ===== STREAM ERROR FROM OPENAI API =====", getName());
+                log.error("[{}] Error class: {}", getName(), e.getClass().getName());
+                log.error("[{}] Error message: {}", getName(), e.getMessage());
+                if (e.getCause() != null) {
+                    log.error("[{}] Caused by: {} - {}", getName(),
+                        e.getCause().getClass().getName(), e.getCause().getMessage());
+                }
+                log.error("[{}] Full stack trace: ", getName(), e);
+
+                // Check for common OpenAI API errors
+                String errorMsg = e.getMessage();
+                if (errorMsg != null) {
+                    if (errorMsg.contains("401") || errorMsg.contains("Unauthorized")) {
+                        log.error("[{}] *** AUTHENTICATION ERROR - API Key is invalid or missing ***", getName());
+                    } else if (errorMsg.contains("429") || errorMsg.contains("rate limit")) {
+                        log.error("[{}] *** RATE LIMIT ERROR - Too many requests ***", getName());
+                    } else if (errorMsg.contains("403") || errorMsg.contains("Forbidden")) {
+                        log.error("[{}] *** PERMISSION ERROR - API Key lacks access to this model ***", getName());
+                    } else if (errorMsg.contains("timeout")) {
+                        log.error("[{}] *** TIMEOUT ERROR - Request took too long ***", getName());
+                    } else if (errorMsg.contains("Connection") || errorMsg.contains("network")) {
+                        log.error("[{}] *** NETWORK ERROR - Cannot connect to OpenAI API ***", getName());
+                    }
+                }
+                log.error("[{}] ===== END OF ERROR DETAILS =====", getName());
+            })
             .doOnComplete(() -> {
-                log.info("[{}] Stream completed", getName());
+                log.info("[{}] ===== STREAM COMPLETED =====", getName());
+                log.info("[{}] Total response length: {}", getName(), fullResponse.length());
                 log.info("[{}] ========== FULL LLM RESPONSE ==========", getName());
                 log.info("[{}] {}", getName(), fullResponse.toString());
                 log.info("[{}] =========================================", getName());

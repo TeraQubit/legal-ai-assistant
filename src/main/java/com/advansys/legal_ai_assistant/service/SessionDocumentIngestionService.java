@@ -67,7 +67,14 @@ public class SessionDocumentIngestionService {
      * @return The created SessionDocument with processing status
      */
     public SessionDocument ingestDocument(String sessionId, MultipartFile file) throws IOException {
-        return ingestDocument(sessionId, file, null);
+        return ingestDocument(sessionId, null, file, null);
+    }
+
+    /**
+     * Ingests a document for a chat session using the default extraction strategy with user context.
+     */
+    public SessionDocument ingestDocument(String sessionId, String userId, MultipartFile file) throws IOException {
+        return ingestDocument(sessionId, userId, file, null);
     }
 
     /**
@@ -78,21 +85,23 @@ public class SessionDocumentIngestionService {
      * @param strategy The extraction strategy to use (null for default)
      * @return The created SessionDocument with processing status
      */
-    public SessionDocument ingestDocument(String sessionId, MultipartFile file, ExtractionStrategy strategy) throws IOException {
+    public SessionDocument ingestDocument(String sessionId, String userId, MultipartFile file, ExtractionStrategy strategy) throws IOException {
         log.info("========== STARTING DOCUMENT INGESTION ==========");
         log.info("Session ID: {}", sessionId);
+        log.info("User ID: {}", userId);
         log.info("File name: {}", file.getOriginalFilename());
         log.info("Content type: {}", file.getContentType());
         log.info("File size: {} bytes ({} KB)", file.getSize(), file.getSize() / 1024);
 
         // Validate file
         log.debug("Validating file...");
-        validateFile(file, sessionId);
+        validateFile(file, sessionId, userId);
         log.info("File validation passed");
 
         // Create document record
         SessionDocument document = new SessionDocument(
             sessionId,
+            userId,
             file.getOriginalFilename(),
             file.getContentType(),
             file.getSize()
@@ -108,7 +117,7 @@ public class SessionDocumentIngestionService {
             log.info("File stored successfully as: {}", storedFileName);
 
             // Add to store (so it shows up even if processing fails)
-            documentStore.addDocument(sessionId, document);
+            documentStore.addDocument(sessionId, userId, document);
             log.debug("Document added to in-memory store");
 
             // Extract text
@@ -129,7 +138,7 @@ public class SessionDocumentIngestionService {
                 log.error("Error message: {}", extractionResult.error());
                 document.markAsFailed("Failed to extract text: " +
                     (extractionResult.error() != null ? extractionResult.error() : "No text extracted"));
-                documentStore.updateDocument(sessionId, document);
+                documentStore.updateDocument(sessionId, userId, document);
                 return document;
             }
 
@@ -189,7 +198,7 @@ public class SessionDocumentIngestionService {
                 SessionDocumentChunk sessionChunk = createChunkWithEmbedding(
                     document, sessionId, i, chunk.getText());
                 document.addChunk(sessionChunk);
-                documentStore.addChunk(sessionId, sessionChunk);
+                documentStore.addChunk(sessionId, userId, sessionChunk);
                 if (sessionChunk.hasEmbedding()) {
                     successfulEmbeddings++;
                 }
@@ -198,7 +207,7 @@ public class SessionDocumentIngestionService {
                 successfulEmbeddings, chunks.size());
 
             document.markAsCompleted();
-            documentStore.updateDocument(sessionId, document);
+            documentStore.updateDocument(sessionId, userId, document);
 
             log.info("========== DOCUMENT INGESTION COMPLETE ==========");
             log.info("Document ID: {}", document.getId());
@@ -220,12 +229,12 @@ public class SessionDocumentIngestionService {
             log.error("Stack trace:", e);
             log.error("================================================");
             document.markAsFailed("Processing error: " + e.getMessage());
-            documentStore.updateDocument(sessionId, document);
+            documentStore.updateDocument(sessionId, userId, document);
             return document;
         }
     }
 
-    private void validateFile(MultipartFile file, String sessionId) {
+    private void validateFile(MultipartFile file, String sessionId, String userId) {
         log.debug("Validating content type: {}", file.getContentType());
         // Check content type
         if (!isSupportedFileType(file.getContentType())) {
@@ -247,7 +256,7 @@ public class SessionDocumentIngestionService {
         log.debug("File size is within limits");
 
         // Check document limit per session
-        int currentCount = documentStore.getDocumentCount(sessionId);
+        int currentCount = documentStore.getDocumentCount(sessionId, userId);
         log.debug("Current document count for session '{}': {} (max: {})",
             sessionId, currentCount, maxDocsPerSession);
         if (currentCount >= maxDocsPerSession) {
@@ -265,6 +274,7 @@ public class SessionDocumentIngestionService {
         metadata.put("document_id", document.getId());
         metadata.put("file_name", document.getOriginalFileName());
         metadata.put("session_id", document.getSessionId());
+        metadata.put("user_id", document.getUserId());
         metadata.put("content_type", document.getContentType());
 
         Document doc = new Document(text);
@@ -284,6 +294,7 @@ public class SessionDocumentIngestionService {
             chunkIndex,
             text
         );
+        chunk.setUserId(document.getUserId());
 
         // Generate embedding
         try {
@@ -304,6 +315,7 @@ public class SessionDocumentIngestionService {
         chunk.addMetadata("document_id", document.getId());
         chunk.addMetadata("file_name", document.getOriginalFileName());
         chunk.addMetadata("chunk_index", chunkIndex);
+        chunk.addMetadata("user_id", document.getUserId());
 
         return chunk;
     }
@@ -312,11 +324,19 @@ public class SessionDocumentIngestionService {
      * Deletes a document from the session.
      */
     public void deleteDocument(String sessionId, String documentId) throws IOException {
+        deleteDocument(sessionId, null, documentId);
+    }
+
+    /**
+     * Deletes a document from the session for a specific user.
+     */
+    public void deleteDocument(String sessionId, String userId, String documentId) throws IOException {
         log.info("========== DELETING DOCUMENT ==========");
         log.info("Session ID: {}", sessionId);
+        log.info("User ID: {}", userId);
         log.info("Document ID: {}", documentId);
 
-        SessionDocument document = documentStore.getDocument(sessionId, documentId);
+        SessionDocument document = documentStore.getDocument(sessionId, userId, documentId);
         if (document == null) {
             log.warn("Document not found for deletion: session='{}', doc='{}'", sessionId, documentId);
             return;
@@ -334,7 +354,7 @@ public class SessionDocumentIngestionService {
 
         // Remove from store
         log.debug("Removing document from in-memory store");
-        documentStore.removeDocument(sessionId, documentId);
+        documentStore.removeDocument(sessionId, userId, documentId);
 
         log.info("Successfully deleted document '{}' ({}) from session '{}'",
             document.getOriginalFileName(), documentId, sessionId);
@@ -345,7 +365,14 @@ public class SessionDocumentIngestionService {
      * Gets all documents for a session.
      */
     public List<SessionDocument> getSessionDocuments(String sessionId) {
-        List<SessionDocument> documents = documentStore.getDocuments(sessionId);
+        return getSessionDocuments(sessionId, null);
+    }
+
+    /**
+     * Gets all documents for a session filtered by userId.
+     */
+    public List<SessionDocument> getSessionDocuments(String sessionId, String userId) {
+        List<SessionDocument> documents = documentStore.getDocuments(sessionId, userId);
         log.debug("Retrieved {} documents for session '{}'", documents.size(), sessionId);
         return documents;
     }
@@ -354,7 +381,14 @@ public class SessionDocumentIngestionService {
      * Gets a specific document.
      */
     public SessionDocument getDocument(String sessionId, String documentId) {
-        SessionDocument document = documentStore.getDocument(sessionId, documentId);
+        return getDocument(sessionId, null, documentId);
+    }
+
+    /**
+     * Gets a specific document for a user.
+     */
+    public SessionDocument getDocument(String sessionId, String userId, String documentId) {
+        SessionDocument document = documentStore.getDocument(sessionId, userId, documentId);
         if (document != null) {
             log.debug("Retrieved document '{}' ({}) from session '{}'",
                 document.getOriginalFileName(), documentId, sessionId);
@@ -368,17 +402,33 @@ public class SessionDocumentIngestionService {
      * Clears all documents for a session.
      */
     public void clearSessionDocuments(String sessionId) throws IOException {
+        clearSessionDocuments(sessionId, null);
+    }
+
+    /**
+     * Clears all documents for a session filtered by userId.
+     */
+    public void clearSessionDocuments(String sessionId, String userId) throws IOException {
         log.info("========== CLEARING SESSION DOCUMENTS ==========");
         log.info("Session ID: {}", sessionId);
+        log.info("User ID: {}", userId);
 
-        int docCount = documentStore.getDocumentCount(sessionId);
+        int docCount = documentStore.getDocumentCount(sessionId, userId);
         log.info("Documents to clear: {}", docCount);
 
         storageService.deleteSessionFiles(sessionId);
         log.debug("Files deleted from storage");
 
-        documentStore.removeSession(sessionId);
-        log.debug("Session removed from in-memory store");
+        if (userId == null) {
+            documentStore.removeSession(sessionId);
+            log.debug("Session removed from in-memory store");
+        } else {
+            List<SessionDocument> documents = documentStore.getDocuments(sessionId, userId);
+            for (SessionDocument document : documents) {
+                documentStore.removeDocument(sessionId, userId, document.getId());
+            }
+            log.debug("User documents removed from in-memory store");
+        }
 
         log.info("Successfully cleared {} documents for session '{}'", docCount, sessionId);
         log.info("================================================");

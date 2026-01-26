@@ -45,7 +45,14 @@ public class SessionDocumentRetrievalService {
      * @return Formatted context string, or null if no relevant documents found
      */
     public String retrieveSessionContext(String sessionId, String query) {
-        List<SessionDocumentChunk> chunks = documentStore.getChunks(sessionId);
+        return retrieveSessionContext(sessionId, null, query);
+    }
+
+    /**
+     * Retrieves relevant context from session documents for the given query with user filtering.
+     */
+    public String retrieveSessionContext(String sessionId, String userId, String query) {
+        List<SessionDocumentChunk> chunks = documentStore.getChunks(sessionId, userId);
 
         if (chunks.isEmpty()) {
             log.debug("No session documents for session '{}'", sessionId);
@@ -136,21 +143,33 @@ public class SessionDocumentRetrievalService {
      * Checks if a session has any uploaded documents.
      */
     public boolean hasSessionDocuments(String sessionId) {
-        return documentStore.hasDocuments(sessionId);
+        return hasSessionDocuments(sessionId, null);
+    }
+
+    public boolean hasSessionDocuments(String sessionId, String userId) {
+        return documentStore.hasDocuments(sessionId, userId);
     }
 
     /**
      * Gets all documents for a session.
      */
     public List<SessionDocument> getSessionDocuments(String sessionId) {
-        return documentStore.getDocuments(sessionId);
+        return getSessionDocuments(sessionId, null);
+    }
+
+    public List<SessionDocument> getSessionDocuments(String sessionId, String userId) {
+        return documentStore.getDocuments(sessionId, userId);
     }
 
     /**
      * Gets the number of chunks for a session.
      */
     public int getSessionChunkCount(String sessionId) {
-        return documentStore.getChunkCount(sessionId);
+        return getSessionChunkCount(sessionId, null);
+    }
+
+    public int getSessionChunkCount(String sessionId, String userId) {
+        return documentStore.getChunkCount(sessionId, userId);
     }
 
     private String truncate(String text, int maxLength) {

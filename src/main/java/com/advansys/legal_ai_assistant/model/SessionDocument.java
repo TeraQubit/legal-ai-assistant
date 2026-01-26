@@ -13,6 +13,7 @@ public class SessionDocument {
 
     private String id;
     private String sessionId;
+    private String userId;
     private String originalFileName;
     private String contentType;
     private long fileSize;
@@ -40,6 +41,11 @@ public class SessionDocument {
         this.fileSize = fileSize;
     }
 
+    public SessionDocument(String sessionId, String userId, String originalFileName, String contentType, long fileSize) {
+        this(sessionId, originalFileName, contentType, fileSize);
+        this.userId = userId;
+    }
+
     // Getters and Setters
 
     public String getId() {
@@ -56,6 +62,14 @@ public class SessionDocument {
 
     public void setSessionId(String sessionId) {
         this.sessionId = sessionId;
+    }
+
+    public String getUserId() {
+        return userId;
+    }
+
+    public void setUserId(String userId) {
+        this.userId = userId;
     }
 
     public String getOriginalFileName() {

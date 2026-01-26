@@ -43,9 +43,21 @@ body {
     font-weight: 600;
 }
 
+.user-display {
+    font-size: 14px;
+    color: #4b5563;
+    background-color: #f3f4f6;
+    padding: 6px 12px;
+    border-radius: 999px;
+}
+
 .header-actions {
     display: flex;
     gap: 8px;
+}
+
+.logout-form {
+    display: flex;
 }
 
 .icon-button {

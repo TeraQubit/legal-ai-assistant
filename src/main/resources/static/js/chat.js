@@ -6,6 +6,7 @@ class ChatApp {
         this.clearChatButton = document.getElementById('clear-chat-button');
         this.agentIndicator = document.getElementById('agent-indicator');
         this.agentText = document.getElementById('agent-text');
+        this.userDisplay = document.getElementById('user-display');
         this.charCount = document.getElementById('char-count');
         this.sessionId = this.getOrCreateSessionId();
         this.currentAssistantMessage = null;
@@ -29,6 +30,8 @@ class ChatApp {
         }
 
         this.init();
+        this.checkSessionStatus();
+        this.loadUserInfo();
         this.initFileUpload();
         this.loadConversationHistory();
         this.loadSessionDocuments();
@@ -99,6 +102,54 @@ class ChatApp {
         });
     }
 
+    handleUnauthorized(response) {
+        if (response && response.status === 401) {
+            window.location.href = '/login';
+            return true;
+        }
+        return false;
+    }
+
+    async checkSessionStatus() {
+        try {
+            const response = await fetch('/api/auth/status');
+            if (this.handleUnauthorized(response)) {
+                return;
+            }
+            if (!response.ok) {
+                return;
+            }
+            const status = await response.json();
+            if (!status.authenticated) {
+                window.location.href = '/login';
+            }
+        } catch (error) {
+            console.warn('Failed to check session status:', error);
+        }
+    }
+
+    async loadUserInfo() {
+        if (!this.userDisplay) {
+            return;
+        }
+
+        try {
+            const response = await fetch('/api/auth/me');
+            if (this.handleUnauthorized(response)) {
+                return;
+            }
+            if (!response.ok) {
+                return;
+            }
+            const userInfo = await response.json();
+            if (userInfo && userInfo.username) {
+                this.userDisplay.textContent = `Signed in as ${userInfo.username}`;
+            }
+        } catch (error) {
+            console.warn('Failed to load user info:', error);
+        }
+    }
+
     async handleFileSelect(files) {
         for (const file of files) {
             // Validate file type
@@ -131,6 +182,10 @@ class ChatApp {
                 method: 'POST',
                 body: formData
             });
+
+            if (this.handleUnauthorized(response)) {
+                return;
+            }
 
             const result = await response.json();
 
@@ -184,9 +239,12 @@ class ChatApp {
 
     async removeDocument(documentId) {
         try {
-            await fetch(`/api/session/documents/${this.sessionId}/${documentId}`, {
+            const response = await fetch(`/api/session/documents/${this.sessionId}/${documentId}`, {
                 method: 'DELETE'
             });
+            if (this.handleUnauthorized(response)) {
+                return;
+            }
             this.removeFilePreview(documentId);
             this.uploadedDocuments.delete(documentId);
         } catch (error) {
@@ -197,6 +255,9 @@ class ChatApp {
     async loadSessionDocuments() {
         try {
             const response = await fetch(`/api/session/documents/${this.sessionId}`);
+            if (this.handleUnauthorized(response)) {
+                return;
+            }
             if (response.ok) {
                 const documents = await response.json();
                 documents.forEach(doc => {
@@ -352,6 +413,10 @@ class ChatApp {
                     sessionId: this.sessionId
                 })
             });
+
+            if (this.handleUnauthorized(response)) {
+                return;
+            }
 
             if (!response.ok) {
                 throw new Error(`HTTP ${response.status}: ${response.statusText}`);

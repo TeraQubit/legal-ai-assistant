@@ -3,6 +3,8 @@ package com.advansys.legal_ai_assistant.controller;
 import com.advansys.legal_ai_assistant.dto.ChatRequest;
 import com.advansys.legal_ai_assistant.dto.ChatResponse;
 import com.advansys.legal_ai_assistant.service.AgentOrchestratorService;
+import com.advansys.legal_ai_assistant.util.AuthenticationHelper;
+import com.advansys.legal_ai_assistant.util.SessionIdUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
@@ -17,9 +19,12 @@ public class ChatController {
     private static final Logger log = LoggerFactory.getLogger(ChatController.class);
 
     private final AgentOrchestratorService orchestratorService;
+    private final AuthenticationHelper authenticationHelper;
 
-    public ChatController(AgentOrchestratorService orchestratorService) {
+    public ChatController(AgentOrchestratorService orchestratorService,
+                          AuthenticationHelper authenticationHelper) {
         this.orchestratorService = orchestratorService;
+        this.authenticationHelper = authenticationHelper;
     }
 
     @GetMapping("/")
@@ -30,19 +35,42 @@ public class ChatController {
     @PostMapping(value = "/api/chat/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     @ResponseBody
     public Flux<String> streamChat(@RequestBody ChatRequest request) {
-        log.info("[CONTROLLER] Streaming chat request from session: {}", request.sessionId());
+        var user = authenticationHelper.requireCurrentUser();
+        String userSessionId = SessionIdUtils.buildUserSessionId(user.getId(), request.sessionId());
+        log.info("[CONTROLLER] ===== STREAM CHAT REQUEST START =====");
+        log.info("[CONTROLLER] User: {}, Session: {}, Message: {}", user.getId(), userSessionId, request.message());
 
         if (request.message() == null || request.message().trim().isEmpty()) {
+            log.warn("[CONTROLLER] Empty message received");
             return Flux.just("{\"error\":\"Message cannot be empty\"}");
         }
 
-        return orchestratorService.streamRequest(request.sessionId(), request.message())
-            .doOnSubscribe(s -> log.info("[CONTROLLER] Subscribed to orchestrator stream"))
-            .doOnNext(chunk -> log.info("[CONTROLLER] Received chunk from orchestrator: [{}]", chunk))
+        return orchestratorService.streamRequest(request.sessionId(), user.getId(), request.message())
+            .doOnSubscribe(s -> {
+                log.info("[CONTROLLER] ===== SUBSCRIBED TO ORCHESTRATOR STREAM =====");
+                log.info("[CONTROLLER] Session: {}", userSessionId);
+            })
+            .doOnNext(chunk -> {
+                log.info("[CONTROLLER] Chunk received - Length: {}, Content: [{}]",
+                    chunk != null ? chunk.length() : 0, chunk);
+            })
+            .doOnComplete(() -> {
+                log.info("[CONTROLLER] ===== STREAM COMPLETED SUCCESSFULLY =====");
+                log.info("[CONTROLLER] Sending [DONE] marker");
+            })
+            .doOnError(error -> {
+                log.error("[CONTROLLER] ===== STREAM ERROR =====");
+                log.error("[CONTROLLER] Session: {}", userSessionId);
+                log.error("[CONTROLLER] Error type: {}", error.getClass().getName());
+                log.error("[CONTROLLER] Error message: {}", error.getMessage());
+                log.error("[CONTROLLER] Full error: ", error);
+            })
             .concatWith(Flux.just("[DONE]"))
-            .doOnComplete(() -> log.info("[CONTROLLER] Stream completed, sent [DONE]"))
-            .doOnError(error -> log.error("[CONTROLLER] Error in stream", error))
-            .onErrorResume(error -> Flux.just("Error: " + error.getMessage()));
+            .onErrorResume(error -> {
+                log.error("[CONTROLLER] ===== ERROR RESUME - SENDING ERROR TO CLIENT =====");
+                log.error("[CONTROLLER] Error: {}", error.getMessage());
+                return Flux.just("Error: " + error.getMessage());
+            });
     }
 
     @PostMapping("/api/chat/route")

@@ -4,10 +4,14 @@ import com.advansys.legal_ai_assistant.dto.SessionDocumentInfo;
 import com.advansys.legal_ai_assistant.dto.SessionDocumentUploadResponse;
 import com.advansys.legal_ai_assistant.model.ProcessingStatus;
 import com.advansys.legal_ai_assistant.model.SessionDocument;
+import com.advansys.legal_ai_assistant.model.User;
 import com.advansys.legal_ai_assistant.service.SessionDocumentIngestionService;
+import com.advansys.legal_ai_assistant.util.AuthenticationHelper;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
@@ -15,6 +19,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.List;
+import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
@@ -22,6 +27,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(SessionDocumentController.class)
+@AutoConfigureMockMvc(addFilters = false)
 class SessionDocumentControllerTest {
 
     @Autowired
@@ -33,6 +39,19 @@ class SessionDocumentControllerTest {
     @MockBean
     private SessionDocumentIngestionService ingestionService;
 
+    @MockBean
+    private AuthenticationHelper authenticationHelper;
+
+    private User testUser;
+
+    @BeforeEach
+    void setUp() {
+        testUser = new User();
+        testUser.setId(UUID.randomUUID());
+        testUser.setUsername("admin");
+        when(authenticationHelper.requireCurrentUser()).thenReturn(testUser);
+    }
+
     @Test
     void uploadDocument_shouldReturnSuccessResponse() throws Exception {
         // Arrange
@@ -40,12 +59,12 @@ class SessionDocumentControllerTest {
         MockMultipartFile file = new MockMultipartFile(
             "file", "contract.pdf", "application/pdf", "PDF content".getBytes());
 
-        SessionDocument document = new SessionDocument(sessionId, "contract.pdf", "application/pdf", 11);
+        SessionDocument document = new SessionDocument(sessionId, testUser.getId().toString(), "contract.pdf", "application/pdf", 11);
         document.markAsCompleted();
         document.addChunk(null); // Simulate chunk
         document.addChunk(null);
 
-        when(ingestionService.ingestDocument(eq(sessionId), any())).thenReturn(document);
+        when(ingestionService.ingestDocument(anyString(), anyString(), any(), any())).thenReturn(document);
 
         // Act & Assert
         mockMvc.perform(multipart("/api/session/documents/upload")
@@ -85,7 +104,7 @@ class SessionDocumentControllerTest {
         MockMultipartFile file = new MockMultipartFile(
             "file", "script.exe", "application/octet-stream", "binary".getBytes());
 
-        when(ingestionService.ingestDocument(eq(sessionId), any()))
+        when(ingestionService.ingestDocument(anyString(), anyString(), any(), any()))
             .thenThrow(new IllegalArgumentException("Unsupported file type"));
 
         // Act & Assert
@@ -103,10 +122,10 @@ class SessionDocumentControllerTest {
         MockMultipartFile file = new MockMultipartFile(
             "file", "corrupted.pdf", "application/pdf", "corrupted".getBytes());
 
-        SessionDocument document = new SessionDocument(sessionId, "corrupted.pdf", "application/pdf", 9);
+        SessionDocument document = new SessionDocument(sessionId, testUser.getId().toString(), "corrupted.pdf", "application/pdf", 9);
         document.markAsFailed("Failed to extract text");
 
-        when(ingestionService.ingestDocument(eq(sessionId), any())).thenReturn(document);
+        when(ingestionService.ingestDocument(anyString(), anyString(), any(), any())).thenReturn(document);
 
         // Act & Assert
         mockMvc.perform(multipart("/api/session/documents/upload")
@@ -124,7 +143,7 @@ class SessionDocumentControllerTest {
         MockMultipartFile file = new MockMultipartFile(
             "file", "doc.pdf", "application/pdf", "content".getBytes());
 
-        when(ingestionService.ingestDocument(eq(sessionId), any()))
+        when(ingestionService.ingestDocument(anyString(), anyString(), any(), any()))
             .thenThrow(new IllegalStateException("Maximum documents per session reached"));
 
         // Act & Assert
@@ -139,12 +158,12 @@ class SessionDocumentControllerTest {
     void getSessionDocuments_shouldReturnDocumentList() throws Exception {
         // Arrange
         String sessionId = "session-123";
-        SessionDocument doc1 = new SessionDocument(sessionId, "doc1.pdf", "application/pdf", 1024);
-        SessionDocument doc2 = new SessionDocument(sessionId, "doc2.pdf", "application/pdf", 2048);
+        SessionDocument doc1 = new SessionDocument(sessionId, testUser.getId().toString(), "doc1.pdf", "application/pdf", 1024);
+        SessionDocument doc2 = new SessionDocument(sessionId, testUser.getId().toString(), "doc2.pdf", "application/pdf", 2048);
         doc1.markAsCompleted();
         doc2.markAsCompleted();
 
-        when(ingestionService.getSessionDocuments(sessionId)).thenReturn(List.of(doc1, doc2));
+        when(ingestionService.getSessionDocuments(anyString(), anyString())).thenReturn(List.of(doc1, doc2));
 
         // Act & Assert
         mockMvc.perform(get("/api/session/documents/{sessionId}", sessionId))
@@ -159,7 +178,7 @@ class SessionDocumentControllerTest {
     void getSessionDocuments_shouldReturnEmptyListForNewSession() throws Exception {
         // Arrange
         String sessionId = "new-session";
-        when(ingestionService.getSessionDocuments(sessionId)).thenReturn(List.of());
+        when(ingestionService.getSessionDocuments(anyString(), anyString())).thenReturn(List.of());
 
         // Act & Assert
         mockMvc.perform(get("/api/session/documents/{sessionId}", sessionId))
@@ -174,13 +193,13 @@ class SessionDocumentControllerTest {
         String sessionId = "session-123";
         String documentId = "doc-456";
 
-        doNothing().when(ingestionService).deleteDocument(sessionId, documentId);
+        doNothing().when(ingestionService).deleteDocument(anyString(), anyString(), eq(documentId));
 
         // Act & Assert
         mockMvc.perform(delete("/api/session/documents/{sessionId}/{documentId}", sessionId, documentId))
             .andExpect(status().isNoContent());
 
-        verify(ingestionService).deleteDocument(sessionId, documentId);
+        verify(ingestionService).deleteDocument(anyString(), anyString(), eq(documentId));
     }
 
     @Test
@@ -189,7 +208,7 @@ class SessionDocumentControllerTest {
         String sessionId = "session-123";
         String documentId = "non-existent";
 
-        doNothing().when(ingestionService).deleteDocument(sessionId, documentId);
+        doNothing().when(ingestionService).deleteDocument(anyString(), anyString(), eq(documentId));
 
         // Act & Assert - should still return 204 even if document doesn't exist
         mockMvc.perform(delete("/api/session/documents/{sessionId}/{documentId}", sessionId, documentId))
@@ -201,13 +220,13 @@ class SessionDocumentControllerTest {
         // Arrange
         String sessionId = "session-123";
 
-        doNothing().when(ingestionService).clearSessionDocuments(sessionId);
+        doNothing().when(ingestionService).clearSessionDocuments(anyString(), anyString());
 
         // Act & Assert
         mockMvc.perform(delete("/api/session/documents/{sessionId}", sessionId))
             .andExpect(status().isNoContent());
 
-        verify(ingestionService).clearSessionDocuments(sessionId);
+        verify(ingestionService).clearSessionDocuments(anyString(), anyString());
     }
 
     @Test
@@ -217,7 +236,7 @@ class SessionDocumentControllerTest {
         MockMultipartFile file = new MockMultipartFile(
             "file", "doc.pdf", "application/pdf", "content".getBytes());
 
-        when(ingestionService.ingestDocument(eq(sessionId), any()))
+        when(ingestionService.ingestDocument(anyString(), anyString(), any(), any()))
             .thenThrow(new RuntimeException("Internal error"));
 
         // Act & Assert

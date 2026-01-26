@@ -13,6 +13,7 @@ public class SessionDocumentChunk {
     private String id;
     private String documentId;
     private String sessionId;
+    private String userId;
     private int chunkIndex;
     private String text;
     private float[] embedding;
@@ -55,6 +56,14 @@ public class SessionDocumentChunk {
 
     public void setSessionId(String sessionId) {
         this.sessionId = sessionId;
+    }
+
+    public String getUserId() {
+        return userId;
+    }
+
+    public void setUserId(String userId) {
+        this.userId = userId;
     }
 
     public int getChunkIndex() {

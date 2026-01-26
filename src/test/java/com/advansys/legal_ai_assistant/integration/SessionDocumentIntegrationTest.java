@@ -2,6 +2,9 @@ package com.advansys.legal_ai_assistant.integration;
 
 import com.advansys.legal_ai_assistant.model.ProcessingStatus;
 import com.advansys.legal_ai_assistant.model.SessionDocument;
+import com.advansys.legal_ai_assistant.model.User;
+import com.advansys.legal_ai_assistant.repository.UserRepository;
+import com.advansys.legal_ai_assistant.util.SessionIdUtils;
 import com.advansys.legal_ai_assistant.service.*;
 import org.junit.jupiter.api.*;
 import org.springframework.ai.embedding.EmbeddingModel;
@@ -10,6 +13,8 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -21,6 +26,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Random;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -34,6 +40,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
+@WithMockUser(username = "admin")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class SessionDocumentIntegrationTest {
 
@@ -51,14 +58,38 @@ class SessionDocumentIntegrationTest {
     @Autowired
     private SessionDocumentRetrievalService retrievalService;
 
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
     @MockBean
     private EmbeddingModel embeddingModel;
 
+    @MockBean
+    private GeminiPDFExtractionService geminiPDFExtractionService;
+
     private static final String TEST_SESSION_ID = "test-session-123";
+    private String userSessionId;
+    private String testUserId;
 
     @BeforeAll
     static void setUpClass() throws IOException {
         tempDir = Files.createTempDirectory("session-docs-test");
+    }
+
+    @BeforeEach
+    void setUpUser() {
+        User user = userRepository.findByUsername("admin").orElseGet(() -> {
+            User created = new User();
+            created.setUsername("admin");
+            created.setPassword("legal-ai-2024");
+            created.setEnabled(true);
+            return userRepository.save(created);
+        });
+        userSessionId = SessionIdUtils.buildUserSessionId(user.getId(), TEST_SESSION_ID);
+        testUserId = user.getId().toString();
     }
 
     @AfterAll
@@ -84,12 +115,15 @@ class SessionDocumentIntegrationTest {
         registry.add("legal.session-documents.max-size", () -> "10485760");
         registry.add("legal.session-documents.storage-path", () -> tempDir.toString());
         registry.add("spring.ai.openai.api-key", () -> "test-key");
+        registry.add("spring.ai.google.genai.project-id", () -> "test-project");
+        registry.add("spring.ai.google.genai.location", () -> "test-location");
+        registry.add("spring.ai.google.genai.enabled", () -> "false");
     }
 
     @BeforeEach
     void setUp() {
         // Clear any existing data
-        documentStore.removeSession(TEST_SESSION_ID);
+        documentStore.removeSession(userSessionId);
 
         // Mock embedding model to return random embeddings
         when(embeddingModel.embed(anyString())).thenAnswer(invocation -> {
@@ -104,7 +138,7 @@ class SessionDocumentIntegrationTest {
 
     @AfterEach
     void tearDown() {
-        documentStore.removeSession(TEST_SESSION_ID);
+        documentStore.removeSession(userSessionId);
     }
 
     @Test
@@ -152,7 +186,7 @@ class SessionDocumentIntegrationTest {
             .andReturn();
 
         // Assert - verify document is stored
-        List<SessionDocument> documents = ingestionService.getSessionDocuments(TEST_SESSION_ID);
+        List<SessionDocument> documents = ingestionService.getSessionDocuments(userSessionId, testUserId);
         assertThat(documents).hasSize(1);
         assertThat(documents.get(0).getOriginalFileName()).isEqualTo("contract.txt");
         assertThat(documents.get(0).getStatus()).isEqualTo(ProcessingStatus.COMPLETED);
@@ -180,12 +214,12 @@ class SessionDocumentIntegrationTest {
 
         // Act - retrieve context
         String query = "What is the salary and notice period?";
-        String context = retrievalService.retrieveSessionContext(TEST_SESSION_ID, query);
+        String context = retrievalService.retrieveSessionContext(userSessionId, testUserId, query);
 
         // Assert
         assertThat(context).isNotNull();
         assertThat(context).isNotEmpty();
-        assertThat(retrievalService.hasSessionDocuments(TEST_SESSION_ID)).isTrue();
+        assertThat(retrievalService.hasSessionDocuments(userSessionId, testUserId)).isTrue();
     }
 
     @Test
@@ -226,7 +260,7 @@ class SessionDocumentIntegrationTest {
                 .param("sessionId", TEST_SESSION_ID))
             .andExpect(status().isOk());
 
-        List<SessionDocument> documents = ingestionService.getSessionDocuments(TEST_SESSION_ID);
+        List<SessionDocument> documents = ingestionService.getSessionDocuments(userSessionId, testUserId);
         assertThat(documents).hasSize(1);
         String documentId = documents.get(0).getId();
 
@@ -235,7 +269,7 @@ class SessionDocumentIntegrationTest {
             .andExpect(status().isNoContent());
 
         // Assert
-        List<SessionDocument> remainingDocs = ingestionService.getSessionDocuments(TEST_SESSION_ID);
+        List<SessionDocument> remainingDocs = ingestionService.getSessionDocuments(userSessionId, testUserId);
         assertThat(remainingDocs).isEmpty();
     }
 
@@ -252,15 +286,15 @@ class SessionDocumentIntegrationTest {
                 .andExpect(status().isOk());
         }
 
-        assertThat(ingestionService.getSessionDocuments(TEST_SESSION_ID)).hasSize(3);
+        assertThat(ingestionService.getSessionDocuments(userSessionId, testUserId)).hasSize(3);
 
         // Act
         mockMvc.perform(delete("/api/session/documents/{sessionId}", TEST_SESSION_ID))
             .andExpect(status().isNoContent());
 
         // Assert
-        assertThat(ingestionService.getSessionDocuments(TEST_SESSION_ID)).isEmpty();
-        assertThat(retrievalService.hasSessionDocuments(TEST_SESSION_ID)).isFalse();
+        assertThat(ingestionService.getSessionDocuments(userSessionId, testUserId)).isEmpty();
+        assertThat(retrievalService.hasSessionDocuments(userSessionId, testUserId)).isFalse();
     }
 
     @Test
@@ -307,11 +341,11 @@ class SessionDocumentIntegrationTest {
     @DisplayName("Should handle empty session context gracefully")
     void shouldHandleEmptySessionContextGracefully() {
         // Arrange - no documents uploaded
-        String newSessionId = "empty-session-456";
+        String emptySessionId = SessionIdUtils.buildUserSessionId(UUID.fromString(testUserId), "empty-session-456");
 
         // Act & Assert
-        assertThat(retrievalService.hasSessionDocuments(newSessionId)).isFalse();
-        String context = retrievalService.retrieveSessionContext(newSessionId, "any query");
+        assertThat(retrievalService.hasSessionDocuments(emptySessionId, testUserId)).isFalse();
+        String context = retrievalService.retrieveSessionContext(emptySessionId, testUserId, "any query");
         assertThat(context).isNull();
     }
 
@@ -319,8 +353,8 @@ class SessionDocumentIntegrationTest {
     @DisplayName("Should handle concurrent uploads to different sessions")
     void shouldHandleConcurrentUploadsToDifferentSessions() throws Exception {
         // Arrange
-        String session1 = "session-concurrent-1";
-        String session2 = "session-concurrent-2";
+        String session1 = SessionIdUtils.buildUserSessionId(UUID.fromString(testUserId), "session-concurrent-1");
+        String session2 = SessionIdUtils.buildUserSessionId(UUID.fromString(testUserId), "session-concurrent-2");
 
         try {
             MockMultipartFile file1 = new MockMultipartFile(
@@ -340,8 +374,8 @@ class SessionDocumentIntegrationTest {
                 .andExpect(status().isOk());
 
             // Assert - documents are isolated
-            List<SessionDocument> session1Docs = ingestionService.getSessionDocuments(session1);
-            List<SessionDocument> session2Docs = ingestionService.getSessionDocuments(session2);
+            List<SessionDocument> session1Docs = ingestionService.getSessionDocuments(session1, testUserId);
+            List<SessionDocument> session2Docs = ingestionService.getSessionDocuments(session2, testUserId);
 
             assertThat(session1Docs).hasSize(1);
             assertThat(session1Docs.get(0).getOriginalFileName()).isEqualTo("session1-doc.txt");
@@ -394,14 +428,14 @@ class SessionDocumentIntegrationTest {
             .andExpect(jsonPath("$.status").value("COMPLETED"));
 
         // Assert
-        List<SessionDocument> documents = ingestionService.getSessionDocuments(TEST_SESSION_ID);
+        List<SessionDocument> documents = ingestionService.getSessionDocuments(userSessionId, testUserId);
         assertThat(documents).hasSize(1);
 
         SessionDocument doc = documents.get(0);
         assertThat(doc.getChunkCount()).isGreaterThan(0);
 
         // Verify we can retrieve context (which uses embeddings)
-        String context = retrievalService.retrieveSessionContext(TEST_SESSION_ID, "legal document");
+        String context = retrievalService.retrieveSessionContext(userSessionId, testUserId, "legal document");
         assertThat(context).isNotNull();
         assertThat(context).isNotEmpty();
     }

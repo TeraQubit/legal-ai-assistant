@@ -126,6 +126,7 @@ The Legal AI Assistant is a sophisticated **multi-agent LLM orchestration system
 | Layer | Responsibility | Components |
 |-------|----------------|------------|
 | **Presentation** | User interface, SSE streaming | chat.html, chat.js, chat.css |
+| **Security** | Authentication, session management | Spring Security, SecurityConfig, AuthController |
 | **API** | REST endpoints, request handling | ChatController |
 | **Orchestration** | Query routing, workflow management | AgentOrchestratorService, Workflows |
 | **Agent** | Domain-specific LLM processing | 4 specialized agents |

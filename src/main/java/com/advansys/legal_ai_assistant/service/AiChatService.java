@@ -14,6 +14,9 @@ import reactor.core.publisher.Flux;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
+
+import com.advansys.legal_ai_assistant.util.SessionIdUtils;
 
 @Service
 public class AiChatService {
@@ -84,5 +87,15 @@ public class AiChatService {
         chatMemory.add(sessionId, List.of(new AssistantMessage(assistantResponse)));
 
         return assistantResponse;
+    }
+
+    public Flux<String> streamChat(String sessionId, UUID userId, String userMessage) {
+        String userSessionId = SessionIdUtils.buildUserSessionId(userId, sessionId);
+        return streamChat(userSessionId, userMessage);
+    }
+
+    public String chat(String sessionId, UUID userId, String userMessage) {
+        String userSessionId = SessionIdUtils.buildUserSessionId(userId, sessionId);
+        return chat(userSessionId, userMessage);
     }
 }

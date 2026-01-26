@@ -2,6 +2,7 @@ package com.advansys.legal_ai_assistant.model;
 
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 @Entity
 @Table(name = "chat_messages")
@@ -13,6 +14,9 @@ public class ChatMessage {
 
     @Column(name = "session_id", nullable = false)
     private String sessionId;
+
+    @Column(name = "user_id")
+    private UUID userId;
 
     @Column(name = "message_type", nullable = false)
     private String messageType;
@@ -51,6 +55,14 @@ public class ChatMessage {
 
     public void setSessionId(String sessionId) {
         this.sessionId = sessionId;
+    }
+
+    public UUID getUserId() {
+        return userId;
+    }
+
+    public void setUserId(UUID userId) {
+        this.userId = userId;
     }
 
     public String getMessageType() {

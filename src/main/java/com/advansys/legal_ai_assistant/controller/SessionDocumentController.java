@@ -5,6 +5,8 @@ import com.advansys.legal_ai_assistant.dto.SessionDocumentUploadResponse;
 import com.advansys.legal_ai_assistant.model.SessionDocument;
 import com.advansys.legal_ai_assistant.service.ExtractionStrategy;
 import com.advansys.legal_ai_assistant.service.SessionDocumentIngestionService;
+import com.advansys.legal_ai_assistant.util.AuthenticationHelper;
+import com.advansys.legal_ai_assistant.util.SessionIdUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
@@ -25,9 +27,12 @@ public class SessionDocumentController {
     private static final Logger log = LoggerFactory.getLogger(SessionDocumentController.class);
 
     private final SessionDocumentIngestionService ingestionService;
+    private final AuthenticationHelper authenticationHelper;
 
-    public SessionDocumentController(SessionDocumentIngestionService ingestionService) {
+    public SessionDocumentController(SessionDocumentIngestionService ingestionService,
+                                     AuthenticationHelper authenticationHelper) {
         this.ingestionService = ingestionService;
+        this.authenticationHelper = authenticationHelper;
     }
 
     /**
@@ -44,9 +49,12 @@ public class SessionDocumentController {
             @RequestParam("sessionId") String sessionId,
             @RequestParam(value = "extractionStrategy", required = false) String extractionStrategy) {
 
+        var user = authenticationHelper.requireCurrentUser();
+        String userSessionId = SessionIdUtils.buildUserSessionId(user.getId(), sessionId);
+
         log.info("########## DOCUMENT UPLOAD REQUEST RECEIVED ##########");
         log.info("Endpoint: POST /api/session/documents/upload");
-        log.info("Session ID: {}", sessionId);
+        log.info("Session ID: {}", userSessionId);
         log.info("File name: {}", file.getOriginalFilename());
         log.info("Content type: {}", file.getContentType());
         log.info("File size: {} bytes ({} KB)", file.getSize(), file.getSize() / 1024);
@@ -64,7 +72,7 @@ public class SessionDocumentController {
 
         try {
             log.info("Starting document ingestion...");
-            SessionDocument document = ingestionService.ingestDocument(sessionId, file, strategy);
+            SessionDocument document = ingestionService.ingestDocument(userSessionId, user.getId().toString(), file, strategy);
 
             long duration = System.currentTimeMillis() - startTime;
             log.info("Document ingestion completed in {}ms", duration);
@@ -111,11 +119,14 @@ public class SessionDocumentController {
     public ResponseEntity<List<SessionDocumentInfo>> getSessionDocuments(
             @PathVariable String sessionId) {
 
+        var user = authenticationHelper.requireCurrentUser();
+        String userSessionId = SessionIdUtils.buildUserSessionId(user.getId(), sessionId);
+
         log.info("########## GET SESSION DOCUMENTS REQUEST ##########");
         log.info("Endpoint: GET /api/session/documents/{}", sessionId);
-        log.info("Session ID: {}", sessionId);
+        log.info("Session ID: {}", userSessionId);
 
-        List<SessionDocument> documents = ingestionService.getSessionDocuments(sessionId);
+        List<SessionDocument> documents = ingestionService.getSessionDocuments(userSessionId, user.getId().toString());
 
         log.info("Found {} documents for session '{}'", documents.size(), sessionId);
         for (SessionDocument doc : documents) {
@@ -143,15 +154,18 @@ public class SessionDocumentController {
             @PathVariable String sessionId,
             @PathVariable String documentId) {
 
+        var user = authenticationHelper.requireCurrentUser();
+        String userSessionId = SessionIdUtils.buildUserSessionId(user.getId(), sessionId);
+
         log.info("########## DELETE DOCUMENT REQUEST ##########");
         log.info("Endpoint: DELETE /api/session/documents/{}/{}", sessionId, documentId);
-        log.info("Session ID: {}", sessionId);
+        log.info("Session ID: {}", userSessionId);
         log.info("Document ID: {}", documentId);
 
         long startTime = System.currentTimeMillis();
 
         try {
-            ingestionService.deleteDocument(sessionId, documentId);
+            ingestionService.deleteDocument(userSessionId, user.getId().toString(), documentId);
             long duration = System.currentTimeMillis() - startTime;
             log.info("Document deleted successfully in {}ms", duration);
             log.info("########## DELETE DOCUMENT COMPLETE ##########");
@@ -174,14 +188,17 @@ public class SessionDocumentController {
     public ResponseEntity<Void> clearSessionDocuments(
             @PathVariable String sessionId) {
 
+        var user = authenticationHelper.requireCurrentUser();
+        String userSessionId = SessionIdUtils.buildUserSessionId(user.getId(), sessionId);
+
         log.info("########## CLEAR SESSION DOCUMENTS REQUEST ##########");
         log.info("Endpoint: DELETE /api/session/documents/{}", sessionId);
-        log.info("Session ID: {}", sessionId);
+        log.info("Session ID: {}", userSessionId);
 
         long startTime = System.currentTimeMillis();
 
         try {
-            ingestionService.clearSessionDocuments(sessionId);
+            ingestionService.clearSessionDocuments(userSessionId, user.getId().toString());
             long duration = System.currentTimeMillis() - startTime;
             log.info("Session documents cleared successfully in {}ms", duration);
             log.info("########## CLEAR SESSION DOCUMENTS COMPLETE ##########");
