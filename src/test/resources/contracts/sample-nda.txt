@@ -1,0 +1,16 @@
+NON-DISCLOSURE AGREEMENT
+
+This Non-Disclosure Agreement ("Agreement") is entered into as of January 1, 2026
+by and between Acme Corporation ("Disclosing Party") and Beta Inc. ("Receiving Party").
+
+1. CONFIDENTIALITY
+The Receiving Party agrees to hold all Confidential Information in strict confidence.
+
+2. TERM
+This Agreement shall remain in effect for a period of two (2) years from the Effective Date.
+
+3. TERMINATION
+Either party may terminate this Agreement with thirty (30) days written notice.
+
+4. GOVERNING LAW
+This Agreement shall be governed by the laws of the State of California.

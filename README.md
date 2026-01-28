@@ -95,6 +95,19 @@ src/main/java/com/advansys/legal_ai_assistant/
 | POST | `/api/chat/stream` | Stream chat responses (SSE) |
 | POST | `/api/chat/route` | Detect appropriate agent for query |
 
+### Contract Analysis API
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| POST | `/api/contracts/{documentId}/analyze` | Start contract analysis job |
+| GET | `/api/contracts/analysis/{jobId}` | Retrieve analysis results |
+| GET | `/api/contracts/analysis/{jobId}/status` | Poll analysis status |
+| GET | `/api/contracts/analysis/session` | List analysis jobs for session |
+| POST | `/api/contracts/compare` | Start contract comparison job |
+| GET | `/api/contracts/comparison/{jobId}` | Retrieve comparison results |
+| GET | `/api/contracts/comparison/{jobId}/status` | Poll comparison status |
+| GET | `/api/contracts/comparison/session` | List comparison jobs for session |
+
 ### Example: Stream Chat Request
 
 ```bash

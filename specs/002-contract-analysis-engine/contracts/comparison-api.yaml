@@ -1,0 +1,445 @@
+openapi: 3.0.3
+info:
+  title: Contract Comparison API
+  description: API for comparing two contract versions and identifying differences with risk impact assessment
+  version: 1.0.0
+  contact:
+    name: Legal AI Assistant Team
+
+servers:
+  - url: /api
+    description: Base API path
+
+tags:
+  - name: Contract Comparison
+    description: Contract comparison operations
+
+paths:
+  /contracts/compare:
+    post:
+      summary: Compare two contracts
+      description: Initiates comparison between two contract documents, identifying all differences with risk impact assessment
+      operationId: compareContracts
+      tags:
+        - Contract Comparison
+      security:
+        - sessionAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ComparisonRequest'
+      responses:
+        '202':
+          description: Comparison job created and queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComparisonJobResponse'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Not authenticated
+        '404':
+          description: One or both documents not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /contracts/comparison/{jobId}:
+    get:
+      summary: Get comparison results
+      description: Retrieves the status and results of a comparison job
+      operationId: getComparisonResult
+      tags:
+        - Contract Comparison
+      security:
+        - sessionAuth: []
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Comparison results
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComparisonJobResult'
+        '401':
+          description: Not authenticated
+        '403':
+          description: Access denied
+        '404':
+          description: Comparison job not found
+
+  /contracts/comparison/{jobId}/status:
+    get:
+      summary: Get comparison job status
+      description: Lightweight status check for comparison job
+      operationId: getComparisonStatus
+      tags:
+        - Contract Comparison
+      security:
+        - sessionAuth: []
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Comparison status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ComparisonStatusResponse'
+        '401':
+          description: Not authenticated
+        '404':
+          description: Job not found
+
+  /contracts/comparison/session:
+    get:
+      summary: List all comparisons for current session
+      description: Returns all comparison jobs for the authenticated user's current session
+      operationId: listSessionComparisons
+      tags:
+        - Contract Comparison
+      security:
+        - sessionAuth: []
+      responses:
+        '200':
+          description: List of comparison jobs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ComparisonJobSummary'
+        '401':
+          description: Not authenticated
+
+components:
+  securitySchemes:
+    sessionAuth:
+      type: apiKey
+      in: cookie
+      name: JSESSIONID
+
+  schemas:
+    ComparisonRequest:
+      type: object
+      required:
+        - documentAId
+        - documentBId
+      properties:
+        documentAId:
+          type: string
+          format: uuid
+          description: ID of the first document (base/original)
+        documentBId:
+          type: string
+          format: uuid
+          description: ID of the second document (modified/new)
+        options:
+          $ref: '#/components/schemas/ComparisonOptions'
+
+    ComparisonOptions:
+      type: object
+      properties:
+        ignoreWhitespace:
+          type: boolean
+          default: true
+          description: Ignore whitespace-only differences
+        ignoreCase:
+          type: boolean
+          default: false
+          description: Perform case-insensitive comparison
+        includeRiskAssessment:
+          type: boolean
+          default: true
+          description: Include risk impact assessment for changes
+        groupByClause:
+          type: boolean
+          default: true
+          description: Group differences by affected clause
+
+    ComparisonJobResponse:
+      type: object
+      required:
+        - jobId
+        - status
+      properties:
+        jobId:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/ComparisonStatus'
+        documentAId:
+          type: string
+          format: uuid
+        documentBId:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        message:
+          type: string
+
+    ComparisonStatus:
+      type: string
+      enum:
+        - PENDING
+        - IN_PROGRESS
+        - COMPLETED
+        - FAILED
+
+    ComparisonStatusResponse:
+      type: object
+      properties:
+        jobId:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/ComparisonStatus'
+        createdAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+        errorMessage:
+          type: string
+
+    ComparisonJobResult:
+      type: object
+      required:
+        - jobId
+        - status
+      properties:
+        jobId:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/ComparisonStatus'
+        documentAId:
+          type: string
+          format: uuid
+        documentBId:
+          type: string
+          format: uuid
+        documentAName:
+          type: string
+        documentBName:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+        result:
+          $ref: '#/components/schemas/ComparisonResult'
+        errorMessage:
+          type: string
+
+    ComparisonResult:
+      type: object
+      properties:
+        differences:
+          type: array
+          items:
+            $ref: '#/components/schemas/DocumentDifference'
+        summary:
+          $ref: '#/components/schemas/ComparisonSummary'
+        clauseDifferences:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClauseDifferenceGroup'
+        comparedAt:
+          type: string
+          format: date-time
+
+    DocumentDifference:
+      type: object
+      required:
+        - id
+        - type
+      properties:
+        id:
+          type: string
+          format: uuid
+        lineNumberA:
+          type: integer
+          description: Line number in document A (null for additions)
+        lineNumberB:
+          type: integer
+          description: Line number in document B (null for deletions)
+        type:
+          $ref: '#/components/schemas/DifferenceType'
+        originalText:
+          type: string
+          description: Text from document A
+        modifiedText:
+          type: string
+          description: Text from document B
+        affectedClauseType:
+          $ref: '#/components/schemas/ClauseType'
+        riskImpact:
+          $ref: '#/components/schemas/RiskImpact'
+        riskExplanation:
+          type: string
+        significance:
+          $ref: '#/components/schemas/ChangeSignificance'
+
+    DifferenceType:
+      type: string
+      enum:
+        - ADDITION
+        - DELETION
+        - MODIFICATION
+
+    RiskImpact:
+      type: string
+      enum:
+        - FAVORABLE
+        - UNFAVORABLE
+        - NEUTRAL
+
+    ChangeSignificance:
+      type: string
+      enum:
+        - MAJOR
+        - MINOR
+        - COSMETIC
+
+    ClauseType:
+      type: string
+      enum:
+        - TERMINATION
+        - LIABILITY
+        - INDEMNITY
+        - CONFIDENTIALITY
+        - PAYMENT_TERMS
+        - GOVERNING_LAW
+        - DISPUTE_RESOLUTION
+        - FORCE_MAJEURE
+        - ASSIGNMENT
+        - WARRANTY
+        - INTELLECTUAL_PROPERTY
+        - NON_COMPETE
+        - NON_SOLICITATION
+        - DATA_PROTECTION
+        - INSURANCE
+        - REPRESENTATIONS
+        - NOTICE
+        - AMENDMENT
+        - ENTIRE_AGREEMENT
+        - SEVERABILITY
+
+    ClauseDifferenceGroup:
+      type: object
+      properties:
+        clauseType:
+          $ref: '#/components/schemas/ClauseType'
+        clauseTypeDisplayName:
+          type: string
+        differences:
+          type: array
+          items:
+            $ref: '#/components/schemas/DocumentDifference'
+        overallRiskImpact:
+          $ref: '#/components/schemas/RiskImpact'
+        summary:
+          type: string
+
+    ComparisonSummary:
+      type: object
+      properties:
+        totalDifferences:
+          type: integer
+        additions:
+          type: integer
+        deletions:
+          type: integer
+        modifications:
+          type: integer
+        favorableChanges:
+          type: integer
+        unfavorableChanges:
+          type: integer
+        neutralChanges:
+          type: integer
+        majorChanges:
+          type: integer
+        minorChanges:
+          type: integer
+        cosmeticChanges:
+          type: integer
+        affectedClauseTypes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClauseType'
+        overallAssessment:
+          type: string
+          description: Natural language summary of comparison
+        recommendedAction:
+          type: string
+          description: Suggested next steps
+
+    ComparisonJobSummary:
+      type: object
+      properties:
+        jobId:
+          type: string
+          format: uuid
+        documentAId:
+          type: string
+          format: uuid
+        documentBId:
+          type: string
+          format: uuid
+        documentAName:
+          type: string
+        documentBName:
+          type: string
+        status:
+          $ref: '#/components/schemas/ComparisonStatus'
+        createdAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+        totalDifferences:
+          type: integer
+        favorableChanges:
+          type: integer
+        unfavorableChanges:
+          type: integer
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+        path:
+          type: string

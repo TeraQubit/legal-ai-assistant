@@ -1,0 +1,235 @@
+openapi: 3.0.3
+info:
+  title: Legal AI Assistant - Authentication API
+  description: |
+    API contracts for user authentication and session management in the Legal AI Assistant.
+    These endpoints handle login, logout, and session validation.
+  version: 1.0.0
+  contact:
+    name: Legal AI Assistant Team
+
+servers:
+  - url: http://localhost:8080
+    description: Local development server
+
+tags:
+  - name: Authentication
+    description: User login and logout operations
+  - name: Session
+    description: Session management operations
+
+paths:
+  /login:
+    get:
+      tags:
+        - Authentication
+      summary: Display login page
+      description: Returns the login HTML page for user authentication
+      operationId: getLoginPage
+      responses:
+        '200':
+          description: Login page HTML
+          content:
+            text/html:
+              schema:
+                type: string
+                description: Thymeleaf-rendered login page
+    post:
+      tags:
+        - Authentication
+      summary: Authenticate user
+      description: |
+        Processes login form submission. This endpoint is handled by Spring Security.
+        On success, redirects to the main application. On failure, redirects back to login with error.
+      operationId: processLogin
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required:
+                - username
+                - password
+              properties:
+                username:
+                  type: string
+                  description: User's username
+                  example: admin
+                  minLength: 3
+                  maxLength: 50
+                password:
+                  type: string
+                  format: password
+                  description: User's password
+                  example: legal-ai-2024
+                  minLength: 8
+                _csrf:
+                  type: string
+                  description: CSRF token (auto-included by Thymeleaf)
+      responses:
+        '302':
+          description: Redirect after login attempt
+          headers:
+            Location:
+              schema:
+                type: string
+              description: |
+                - Success: Redirects to `/` (main application)
+                - Failure: Redirects to `/login?error`
+            Set-Cookie:
+              schema:
+                type: string
+              description: JSESSIONID cookie for authenticated session
+        '401':
+          description: Invalid credentials (returned as redirect to /login?error)
+
+  /logout:
+    post:
+      tags:
+        - Authentication
+      summary: Logout user
+      description: |
+        Terminates the user's session and invalidates the authentication.
+        This endpoint is handled by Spring Security.
+      operationId: processLogout
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                _csrf:
+                  type: string
+                  description: CSRF token (auto-included by Thymeleaf)
+      responses:
+        '302':
+          description: Redirect to login page after logout
+          headers:
+            Location:
+              schema:
+                type: string
+                example: /login?logout
+            Set-Cookie:
+              schema:
+                type: string
+              description: JSESSIONID cookie cleared
+
+  /api/auth/status:
+    get:
+      tags:
+        - Session
+      summary: Get authentication status
+      description: Returns the current authentication status for AJAX calls
+      operationId: getAuthStatus
+      security:
+        - sessionAuth: []
+      responses:
+        '200':
+          description: Authentication status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthStatusResponse'
+        '401':
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/auth/me:
+    get:
+      tags:
+        - Session
+      summary: Get current user info
+      description: Returns information about the currently authenticated user
+      operationId: getCurrentUser
+      security:
+        - sessionAuth: []
+      responses:
+        '200':
+          description: Current user information
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserInfoResponse'
+        '401':
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  securitySchemes:
+    sessionAuth:
+      type: apiKey
+      in: cookie
+      name: JSESSIONID
+      description: HTTP session cookie set after successful login
+
+  schemas:
+    AuthStatusResponse:
+      type: object
+      required:
+        - authenticated
+      properties:
+        authenticated:
+          type: boolean
+          description: Whether the user is currently authenticated
+          example: true
+        username:
+          type: string
+          description: Username of authenticated user (null if not authenticated)
+          example: admin
+        sessionExpiry:
+          type: string
+          format: date-time
+          description: When the session will expire
+          example: "2026-01-20T15:30:00Z"
+
+    UserInfoResponse:
+      type: object
+      required:
+        - id
+        - username
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: User's unique identifier
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        username:
+          type: string
+          description: User's username
+          example: admin
+        lastLoginAt:
+          type: string
+          format: date-time
+          description: Timestamp of last successful login
+          example: "2026-01-20T14:30:00Z"
+
+    ErrorResponse:
+      type: object
+      required:
+        - error
+        - message
+      properties:
+        error:
+          type: string
+          description: Error code
+          example: UNAUTHORIZED
+        message:
+          type: string
+          description: Human-readable error message
+          example: Authentication required
+        timestamp:
+          type: string
+          format: date-time
+          description: When the error occurred
+          example: "2026-01-20T14:00:00Z"
+
+security:
+  - sessionAuth: []

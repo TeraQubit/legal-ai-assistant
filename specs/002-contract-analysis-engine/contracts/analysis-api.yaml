@@ -1,0 +1,608 @@
+openapi: 3.0.3
+info:
+  title: Contract Analysis API
+  description: API for analyzing legal contracts - clause extraction, risk scoring, metadata extraction, and insights generation
+  version: 1.0.0
+  contact:
+    name: Legal AI Assistant Team
+
+servers:
+  - url: /api
+    description: Base API path
+
+tags:
+  - name: Contract Analysis
+    description: Contract analysis operations
+
+paths:
+  /contracts/{documentId}/analyze:
+    post:
+      summary: Start contract analysis
+      description: Initiates asynchronous analysis of a contract document. Returns a job ID for status polling.
+      operationId: analyzeContract
+      tags:
+        - Contract Analysis
+      security:
+        - sessionAuth: []
+      parameters:
+        - name: documentId
+          in: path
+          required: true
+          description: ID of the uploaded session document to analyze
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnalysisOptions'
+      responses:
+        '202':
+          description: Analysis job created and queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalysisJobResponse'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Not authenticated
+        '404':
+          description: Document not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /contracts/analysis/{jobId}:
+    get:
+      summary: Get analysis job status and results
+      description: Retrieves the current status and results (if complete) of an analysis job
+      operationId: getAnalysisJob
+      tags:
+        - Contract Analysis
+      security:
+        - sessionAuth: []
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          description: Analysis job ID
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Job status and results
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalysisJobResult'
+        '401':
+          description: Not authenticated
+        '403':
+          description: Access denied - job belongs to different user/session
+        '404':
+          description: Job not found
+
+  /contracts/analysis/{jobId}/status:
+    get:
+      summary: Get analysis job status only
+      description: Lightweight endpoint for polling job status without full results
+      operationId: getAnalysisStatus
+      tags:
+        - Contract Analysis
+      security:
+        - sessionAuth: []
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Job status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalysisStatusResponse'
+        '401':
+          description: Not authenticated
+        '404':
+          description: Job not found
+
+  /contracts/analysis/session:
+    get:
+      summary: List all analysis jobs for current session
+      description: Returns all analysis jobs for the authenticated user's current session
+      operationId: listSessionAnalysisJobs
+      tags:
+        - Contract Analysis
+      security:
+        - sessionAuth: []
+      responses:
+        '200':
+          description: List of analysis jobs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AnalysisJobSummary'
+        '401':
+          description: Not authenticated
+
+components:
+  securitySchemes:
+    sessionAuth:
+      type: apiKey
+      in: cookie
+      name: JSESSIONID
+
+  schemas:
+    AnalysisOptions:
+      type: object
+      properties:
+        stages:
+          type: array
+          description: Specific stages to run (default all)
+          items:
+            type: string
+            enum:
+              - CLAUSE_EXTRACTION
+              - RISK_SCORING
+              - METADATA_EXTRACTION
+              - INSIGHT_GENERATION
+        riskWeightProfile:
+          type: string
+          description: Named risk weight profile to use
+          default: default
+
+    AnalysisJobResponse:
+      type: object
+      required:
+        - jobId
+        - status
+        - documentId
+        - createdAt
+      properties:
+        jobId:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/AnalysisStatus'
+        documentId:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        message:
+          type: string
+
+    AnalysisStatus:
+      type: string
+      enum:
+        - PENDING
+        - IN_PROGRESS
+        - COMPLETED
+        - PARTIALLY_COMPLETED
+        - FAILED
+
+    AnalysisStatusResponse:
+      type: object
+      required:
+        - jobId
+        - status
+        - createdAt
+      properties:
+        jobId:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/AnalysisStatus'
+        createdAt:
+          type: string
+          format: date-time
+        startedAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+        stageStatuses:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/StageStatus'
+        errorMessage:
+          type: string
+
+    StageStatus:
+      type: object
+      properties:
+        stage:
+          type: string
+        status:
+          type: string
+          enum: [PENDING, IN_PROGRESS, SUCCESS, FAILED, SKIPPED]
+        startedAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+        durationMs:
+          type: integer
+          format: int64
+        errorMessage:
+          type: string
+
+    AnalysisJobResult:
+      type: object
+      required:
+        - jobId
+        - status
+        - documentId
+      properties:
+        jobId:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/AnalysisStatus'
+        documentId:
+          type: string
+          format: uuid
+        documentName:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+        stageStatuses:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/StageStatus'
+        result:
+          $ref: '#/components/schemas/AnalysisResult'
+        errorMessage:
+          type: string
+
+    AnalysisResult:
+      type: object
+      properties:
+        clauses:
+          type: array
+          items:
+            $ref: '#/components/schemas/Clause'
+        riskAssessment:
+          $ref: '#/components/schemas/RiskAssessment'
+        metadata:
+          $ref: '#/components/schemas/ContractMetadata'
+        insight:
+          $ref: '#/components/schemas/ContractInsight'
+
+    Clause:
+      type: object
+      required:
+        - id
+        - type
+        - text
+        - confidence
+      properties:
+        id:
+          type: string
+          format: uuid
+        type:
+          $ref: '#/components/schemas/ClauseType'
+        typeDisplayName:
+          type: string
+        text:
+          type: string
+        startPosition:
+          type: integer
+        endPosition:
+          type: integer
+        pageNumber:
+          type: integer
+        confidence:
+          type: string
+          enum: [HIGH, MEDIUM, LOW]
+        confidenceScore:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+        subClauses:
+          type: array
+          items:
+            $ref: '#/components/schemas/Clause'
+
+    ClauseType:
+      type: string
+      enum:
+        - TERMINATION
+        - LIABILITY
+        - INDEMNITY
+        - CONFIDENTIALITY
+        - PAYMENT_TERMS
+        - GOVERNING_LAW
+        - DISPUTE_RESOLUTION
+        - FORCE_MAJEURE
+        - ASSIGNMENT
+        - WARRANTY
+        - INTELLECTUAL_PROPERTY
+        - NON_COMPETE
+        - NON_SOLICITATION
+        - DATA_PROTECTION
+        - INSURANCE
+        - REPRESENTATIONS
+        - NOTICE
+        - AMENDMENT
+        - ENTIRE_AGREEMENT
+        - SEVERABILITY
+
+    RiskAssessment:
+      type: object
+      required:
+        - overallScore
+        - overallSeverity
+      properties:
+        overallScore:
+          type: integer
+          minimum: 0
+          maximum: 100
+        overallSeverity:
+          $ref: '#/components/schemas/RiskSeverity'
+        clauseRisks:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClauseRisk'
+        riskItems:
+          type: array
+          items:
+            $ref: '#/components/schemas/RiskItem'
+        missingProtections:
+          type: array
+          items:
+            type: string
+        summary:
+          type: string
+
+    RiskSeverity:
+      type: string
+      enum:
+        - CRITICAL
+        - HIGH
+        - MEDIUM
+        - LOW
+
+    ClauseRisk:
+      type: object
+      properties:
+        clauseId:
+          type: string
+          format: uuid
+        clauseType:
+          $ref: '#/components/schemas/ClauseType'
+        riskScore:
+          type: integer
+          minimum: 0
+          maximum: 100
+        severity:
+          $ref: '#/components/schemas/RiskSeverity'
+        riskFactors:
+          type: array
+          items:
+            type: string
+
+    RiskItem:
+      type: object
+      required:
+        - id
+        - title
+        - severity
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        description:
+          type: string
+        severity:
+          $ref: '#/components/schemas/RiskSeverity'
+        affectedClauseId:
+          type: string
+          format: uuid
+        affectedClauseType:
+          $ref: '#/components/schemas/ClauseType'
+        recommendation:
+          type: string
+        legalImplication:
+          type: string
+
+    ContractMetadata:
+      type: object
+      properties:
+        parties:
+          type: array
+          items:
+            $ref: '#/components/schemas/Party'
+        effectiveDate:
+          type: string
+          format: date
+        expirationDate:
+          type: string
+          format: date
+        hasAutoRenewal:
+          type: boolean
+        renewalTerms:
+          type: string
+        noticePeriodDays:
+          type: integer
+        monetaryValues:
+          type: array
+          items:
+            $ref: '#/components/schemas/MonetaryValue'
+        contractType:
+          type: string
+        jurisdiction:
+          type: string
+
+    Party:
+      type: object
+      required:
+        - name
+        - role
+      properties:
+        name:
+          type: string
+        role:
+          type: string
+          enum: [FIRST_PARTY, SECOND_PARTY, OTHER]
+        type:
+          type: string
+          enum: [ORGANIZATION, INDIVIDUAL]
+        aliases:
+          type: array
+          items:
+            type: string
+        address:
+          type: string
+
+    MonetaryValue:
+      type: object
+      required:
+        - amount
+        - currency
+      properties:
+        amount:
+          type: number
+          format: double
+        currency:
+          type: string
+        context:
+          type: string
+        clauseType:
+          $ref: '#/components/schemas/ClauseType'
+        isRecurring:
+          type: boolean
+        frequency:
+          type: string
+
+    ContractInsight:
+      type: object
+      properties:
+        executiveSummary:
+          type: string
+        keyFindings:
+          type: array
+          items:
+            $ref: '#/components/schemas/Finding'
+        recommendations:
+          type: array
+          items:
+            $ref: '#/components/schemas/Recommendation'
+        partyObligations:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+        criticalDates:
+          type: array
+          items:
+            $ref: '#/components/schemas/CriticalDate'
+        negotiationPoints:
+          type: array
+          items:
+            type: string
+
+    Finding:
+      type: object
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        severity:
+          $ref: '#/components/schemas/RiskSeverity'
+        relatedClauseTypes:
+          type: array
+          items:
+            $ref: '#/components/schemas/ClauseType'
+
+    Recommendation:
+      type: object
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        priority:
+          type: string
+          enum: [HIGH, MEDIUM, LOW]
+        actionItems:
+          type: array
+          items:
+            type: string
+
+    CriticalDate:
+      type: object
+      properties:
+        date:
+          type: string
+          format: date
+        description:
+          type: string
+        daysUntil:
+          type: integer
+        requiresAction:
+          type: boolean
+
+    AnalysisJobSummary:
+      type: object
+      properties:
+        jobId:
+          type: string
+          format: uuid
+        documentId:
+          type: string
+          format: uuid
+        documentName:
+          type: string
+        status:
+          $ref: '#/components/schemas/AnalysisStatus'
+        createdAt:
+          type: string
+          format: date-time
+        completedAt:
+          type: string
+          format: date-time
+        overallRiskScore:
+          type: integer
+        overallRiskSeverity:
+          $ref: '#/components/schemas/RiskSeverity'
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+        path:
+          type: string
