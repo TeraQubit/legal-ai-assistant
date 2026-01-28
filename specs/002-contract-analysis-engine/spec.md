@@ -115,6 +115,74 @@ A legal professional requests an executive summary and key insights for a contra
 - **FR-009**: System MUST categorize risks into severity levels: Critical, High, Medium, Low
 - **FR-010**: System MUST apply configurable risk weights based on clause type and content patterns
 
+---
+
+## Risk Scoring System (Implementation Notes)
+
+This section documents how risk scoring is currently computed in the implementation.
+
+### Inputs
+
+- **Clause type**: Each clause has a `ClauseType` with a base risk weight.
+- **Clause text**: Used to assess contextual risk factors.
+- **Contract excerpt**: Up to the first 2,000 characters of the contract for context.
+
+### Base Weights
+
+- Default base weight comes from `ClauseType.baseRiskWeight`.
+- Overrides from configuration for the following types:
+	- `LIABILITY` → `contract.analysis.risk.liability-weight` (default 25)
+	- `INDEMNITY` → `contract.analysis.risk.indemnity-weight` (default 25)
+	- `TERMINATION` → `contract.analysis.risk.termination-weight` (default 15)
+
+### Risk Factor Multiplier (LLM-assisted)
+
+The system prompts the model to return:
+
+- `multiplier`: a numeric factor between 0.5 and 2.0
+- `factors`: short strings describing risk factors
+- `explanation`: brief sentence explaining the risk
+
+If the model fails or returns invalid data, the system falls back to:
+
+- `multiplier = 1.0`
+- empty factors and explanation
+
+### Clause Risk Score Formula
+
+For each clause:
+
+$$
+	ext{clauseScore} = \min\left(100, \text{round}(\text{baseWeight} \times 4 \times \text{multiplier})\right)
+$$
+
+### Severity Mapping
+
+- **LOW**: 0–25
+- **MEDIUM**: 26–50
+- **HIGH**: 51–75
+- **CRITICAL**: 76–100
+
+### Overall Contract Risk Score
+
+- Computed as the **average** of all clause scores (rounded).
+- If no clauses exist, the overall score is **0**.
+
+### Risk Items (Findings)
+
+- For **HIGH** and **CRITICAL** clause severities, a `RiskItem` is created with:
+	- Title: “{ClauseType} risk”
+	- Description: “Elevated risk detected for {ClauseType}”
+	- Recommendation: “Review and negotiate {ClauseType} terms”
+
+### Missing Protections
+
+- The system records all `ClauseType`s not present in the extracted clauses as **missing protections**.
+
+### Summary
+
+- The response includes a summary string: “Overall risk score: X (SEVERITY)”.
+
 #### Metadata Extraction
 - **FR-011**: System MUST extract party names from contracts (all signatories and mentioned parties)
 - **FR-012**: System MUST extract key dates: effective date, expiration date, renewal dates, notice periods
