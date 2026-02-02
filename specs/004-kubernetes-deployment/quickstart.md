@@ -211,6 +211,9 @@ EOF
 # Deploy all resources
 kubectl apply -k k8s/overlays/staging
 
+# Or use the helper script
+./k8s/scripts/deploy-staging.sh
+
 # Watch rollout
 kubectl rollout status deployment/legal-ai-assistant -n legal-ai-staging
 ```
@@ -341,7 +344,17 @@ kubectl get certificate -n legal-ai-prod
 kubectl describe certificate legal-ai-tls -n legal-ai-prod
 ```
 
-### Step 6: Verify Production Deployment
+### Step 6: Configure DNS
+
+```bash
+# Get LoadBalancer external IP
+kubectl get svc -n legal-ai-prod legal-ai-assistant
+
+# Create DNS A record:
+# legal-ai.example.com → <EXTERNAL_IP>
+```
+
+### Step 7: Verify Production Deployment
 
 ```bash
 # Check deployment status
@@ -363,7 +376,7 @@ curl -X POST https://legal-ai.example.com/api/auth/token \
   -d '{"username":"test","password":"test"}'
 ```
 
-### Step 7: Monitor Initial Traffic
+### Step 8: Monitor Initial Traffic
 
 ```bash
 # Watch pod logs
@@ -376,7 +389,7 @@ kubectl top pods -n legal-ai-prod
 watch kubectl get hpa -n legal-ai-prod
 ```
 
-### Step 8: Load Testing (Optional)
+### Step 9: Load Testing (Optional)
 
 ```bash
 # Run load test to verify auto-scaling
@@ -463,6 +476,26 @@ kubectl describe pdb legal-ai-assistant-pdb -n legal-ai-prod
 
 ## Common Operations
 
+### Update Configuration (ConfigMap)
+
+```bash
+# Edit ConfigMap
+kubectl edit configmap app-config -n legal-ai
+
+# Trigger rolling restart to pick up changes
+./k8s/scripts/update-config.sh legal-ai
+```
+
+### Rollback Deployment
+
+```bash
+# Rollback to previous ReplicaSet
+kubectl rollout undo deployment/legal-ai-assistant -n legal-ai
+
+# Or use the production helper
+./k8s/scripts/deploy-production.sh --rollback
+```
+
 ### Update ConfigMap
 
 ```bash
@@ -541,6 +574,8 @@ kubectl describe pod legal-ai-assistant-xxx -n legal-ai-prod
 ```
 
 ### Health Probe Failures
+
+Startup, liveness, and readiness probes are configured to allow up to 180s startup time and quick removal from service endpoints on readiness failure. If pods restart during initialization, check startup probe timing and application logs.
 
 ```bash
 # Check probe configuration

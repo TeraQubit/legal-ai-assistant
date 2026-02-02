@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+  namespace: legal-ai
+
+data:
+  SPRING_PROFILES_ACTIVE: "production"
+  SPRING_DATASOURCE_URL: "jdbc:postgresql://prod-postgres.example.com:5432/legal_ai"
+  SPRING_DATASOURCE_USERNAME: "postgres"
+  JWT_EXPIRATION_MS: "3600000"
+  LOG_LEVEL: "INFO"

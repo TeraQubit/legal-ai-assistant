@@ -1,0 +1,29 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: legal-ai-sa
+  namespace: legal-ai
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: legal-ai-role
+  namespace: legal-ai
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps", "secrets"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: legal-ai-rolebinding
+  namespace: legal-ai
+subjects:
+  - kind: ServiceAccount
+    name: legal-ai-sa
+    namespace: legal-ai
+roleRef:
+  kind: Role
+  name: legal-ai-role
+  apiGroup: rbac.authorization.k8s.io

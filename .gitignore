@@ -43,3 +43,7 @@ Thumbs.db
 .env*
 *.tmp
 *.swp
+
+# Kubernetes secrets (generated)
+k8s/**/*-secrets.yaml
+!k8s/**/*.yaml.template

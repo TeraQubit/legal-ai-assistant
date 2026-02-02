@@ -1,0 +1,10 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: legal-ai-assistant-pdb
+  namespace: legal-ai
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: legal-ai-assistant

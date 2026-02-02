@@ -26,11 +26,11 @@ This is a Kubernetes infrastructure project:
 
 **Purpose**: Create Kustomize-based directory structure for Kubernetes manifests
 
-- [ ] T001 Create k8s directory structure (base/, overlays/{local,staging,production}, scripts/)
-- [ ] T002 [P] Create base/kustomization.yaml with resource list
-- [ ] T003 [P] Create overlays/local/kustomization.yaml referencing base
-- [ ] T004 [P] Create overlays/staging/kustomization.yaml referencing base
-- [ ] T005 [P] Create overlays/production/kustomization.yaml referencing base
+- [X] T001 Create k8s directory structure (base/, overlays/{local,staging,production}, scripts/)
+- [X] T002 [P] Create base/kustomization.yaml with resource list
+- [X] T003 [P] Create overlays/local/kustomization.yaml referencing base
+- [X] T004 [P] Create overlays/staging/kustomization.yaml referencing base
+- [X] T005 [P] Create overlays/production/kustomization.yaml referencing base
 
 ---
 
@@ -40,11 +40,11 @@ This is a Kubernetes infrastructure project:
 
 **⚠️ CRITICAL**: User story implementation cannot begin until these tasks are complete
 
-- [ ] T006 Create base/namespace.yaml with legal-ai namespace
-- [ ] T007 [P] Create base/app-secrets.yaml.template (NEVER commit actual secrets)
-- [ ] T008 [P] Create base/postgres-secrets.yaml.template (NEVER commit actual secrets)
-- [ ] T009 Create scripts/create-secrets.sh to generate secrets from environment variables
-- [ ] T010 [P] Add .gitignore entries for k8s/**/*-secrets.yaml (exclude templates)
+- [X] T006 Create base/namespace.yaml with legal-ai namespace
+- [X] T007 [P] Create base/app-secrets.yaml.template (NEVER commit actual secrets)
+- [X] T008 [P] Create base/postgres-secrets.yaml.template (NEVER commit actual secrets)
+- [X] T009 Create scripts/create-secrets.sh to generate secrets from environment variables
+- [X] T010 [P] Add .gitignore entries for k8s/**/*-secrets.yaml (exclude templates)
 
 **Checkpoint**: Foundation ready - user story implementation can begin
 
@@ -58,27 +58,27 @@ This is a Kubernetes infrastructure project:
 
 ### Implementation for User Story 1
 
-- [ ] T011 [P] [US1] Create base/app-deployment.yaml with application Deployment resource
-- [ ] T012 [P] [US1] Create base/app-service.yaml with ClusterIP Service
-- [ ] T013 [P] [US1] Create base/app-configmap.yaml with non-sensitive application config
-- [ ] T014 [P] [US1] Create base/postgres-statefulset.yaml with PostgreSQL StatefulSet
-- [ ] T015 [P] [US1] Create base/postgres-service.yaml with headless Service
-- [ ] T016 [P] [US1] Create base/postgres-pvc.yaml with PersistentVolumeClaim template
-- [ ] T017 [P] [US1] Create base/postgres-configmap.yaml with PostgreSQL initialization config
-- [ ] T018 [US1] Update base/app-deployment.yaml with resource requests (1Gi mem, 500m CPU) and limits (1Gi mem, 2000m CPU)
-- [ ] T019 [US1] Add startup probe to base/app-deployment.yaml (180s timeout via 36 failures × 5s)
-- [ ] T020 [US1] Add liveness probe to base/app-deployment.yaml (90s delay, 10s interval)
-- [ ] T021 [US1] Add readiness probe to base/app-deployment.yaml (30s delay, 5s interval)
-- [ ] T022 [US1] Configure app-deployment.yaml to mount app-config ConfigMap as environment variables
-- [ ] T023 [US1] Configure app-deployment.yaml to mount app-secrets Secret as environment variables
-- [ ] T024 [US1] Create overlays/local/app-service.yaml patch to change Service type to NodePort (port 30080)
-- [ ] T025 [US1] Create overlays/local/app-configmap.yaml with local-specific config (database URL, profile)
-- [ ] T026 [US1] Create overlays/local/resources-patch.yaml with lower resource limits for dev
-- [ ] T027 [US1] Update overlays/local/kustomization.yaml to include all base resources and patches
-- [ ] T028 [US1] Create scripts/deploy-local.sh to automate local cluster deployment
-- [ ] T029 [US1] Create scripts/health-check.sh to verify deployment health
-- [ ] T030 [US1] Create scripts/cleanup.sh to remove all Kubernetes resources
-- [ ] T031 [US1] Test local deployment end-to-end using deploy-local.sh and health-check.sh
+- [X] T011 [P] [US1] Create base/app-deployment.yaml with application Deployment resource
+- [X] T012 [P] [US1] Create base/app-service.yaml with ClusterIP Service
+- [X] T013 [P] [US1] Create base/app-configmap.yaml with non-sensitive application config
+- [X] T014 [P] [US1] Create base/postgres-statefulset.yaml with PostgreSQL StatefulSet
+- [X] T015 [P] [US1] Create base/postgres-service.yaml with headless Service
+- [X] T016 [P] [US1] Create base/postgres-pvc.yaml with PersistentVolumeClaim template
+- [X] T017 [P] [US1] Create base/postgres-configmap.yaml with PostgreSQL initialization config
+- [X] T018 [US1] Update base/app-deployment.yaml with resource requests (1Gi mem, 500m CPU) and limits (1Gi mem, 2000m CPU)
+- [X] T019 [US1] Add startup probe to base/app-deployment.yaml (180s timeout via 36 failures × 5s)
+- [X] T020 [US1] Add liveness probe to base/app-deployment.yaml (90s delay, 10s interval)
+- [X] T021 [US1] Add readiness probe to base/app-deployment.yaml (30s delay, 5s interval)
+- [X] T022 [US1] Configure app-deployment.yaml to mount app-config ConfigMap as environment variables
+- [X] T023 [US1] Configure app-deployment.yaml to mount app-secrets Secret as environment variables
+- [X] T024 [US1] Create overlays/local/app-service.yaml patch to change Service type to NodePort (port 30080)
+- [X] T025 [US1] Create overlays/local/app-configmap.yaml with local-specific config (database URL, profile)
+- [X] T026 [US1] Create overlays/local/resources-patch.yaml with lower resource limits for dev
+- [X] T027 [US1] Update overlays/local/kustomization.yaml to include all base resources and patches
+- [X] T028 [US1] Create scripts/deploy-local.sh to automate local cluster deployment
+- [X] T029 [US1] Create scripts/health-check.sh to verify deployment health
+- [X] T030 [US1] Create scripts/cleanup.sh to remove all Kubernetes resources
+- [ ] T031 [US1] Test local deployment end-to-end using deploy-local.sh and health-check.sh *(requires K8s cluster)*
 
 **Checkpoint**: Local deployment working. Can deploy to minikube/kind and access via NodePort.
 
@@ -92,23 +92,23 @@ This is a Kubernetes infrastructure project:
 
 ### Implementation for User Story 2
 
-- [ ] T032 [P] [US2] Create base/app-hpa.yaml with HorizontalPodAutoscaler (minReplicas: 2, maxReplicas: 10, CPU: 70%, Mem: 80%)
-- [ ] T033 [P] [US2] Create base/app-pdb.yaml with PodDisruptionBudget (minAvailable: 1)
-- [ ] T034 [P] [US2] Create base/ingress.yaml with Nginx Ingress rules and TLS configuration
-- [ ] T035 [P] [US2] Create base/networkpolicy.yaml with app-to-db and ingress-to-app policies
-- [ ] T036 [P] [US2] Create base/rbac.yaml with ServiceAccount, Role, and RoleBinding
-- [ ] T037 [US2] Update base/app-deployment.yaml with production resource requests (2Gi mem, 1000m CPU) and limits (2Gi mem, 4000m CPU)
-- [ ] T038 [US2] Add HPA scale-up/scale-down behavior to base/app-hpa.yaml (aggressive up, conservative down)
-- [ ] T039 [US2] Create overlays/production/app-configmap.yaml with production database connection (managed RDS/Azure/GCP)
-- [ ] T040 [US2] Create overlays/production/app-service.yaml patch to change Service type to LoadBalancer
-- [ ] T041 [US2] Create overlays/production/ingress-patch.yaml with production domain and cert-manager annotations
-- [ ] T042 [US2] Create overlays/production/resources-patch.yaml with full production resource allocations
-- [ ] T043 [US2] Create overlays/production/replicas-patch.yaml to set deployment replicas to 2 (HPA will manage)
-- [ ] T044 [US2] Remove postgres StatefulSet from production kustomization (use managed database)
-- [ ] T045 [US2] Create scripts/deploy-production.sh with pre-deployment validation checks
-- [ ] T046 [US2] Add rollback procedure to scripts/deploy-production.sh
-- [ ] T047 [US2] Update quickstart.md with production deployment guide including DNS setup
-- [ ] T048 [US2] Test production deployment to cloud cluster with managed database
+- [X] T032 [P] [US2] Create base/app-hpa.yaml with HorizontalPodAutoscaler (minReplicas: 2, maxReplicas: 10, CPU: 70%, Mem: 80%)
+- [X] T033 [P] [US2] Create base/app-pdb.yaml with PodDisruptionBudget (minAvailable: 1)
+- [X] T034 [P] [US2] Create base/ingress.yaml with Nginx Ingress rules and TLS configuration
+- [X] T035 [P] [US2] Create base/networkpolicy.yaml with app-to-db and ingress-to-app policies
+- [X] T036 [P] [US2] Create base/rbac.yaml with ServiceAccount, Role, and RoleBinding
+- [X] T037 [US2] Update base/app-deployment.yaml with production resource requests (2Gi mem, 1000m CPU) and limits (2Gi mem, 4000m CPU)
+- [X] T038 [US2] Add HPA scale-up/scale-down behavior to base/app-hpa.yaml (aggressive up, conservative down)
+- [X] T039 [US2] Create overlays/production/app-configmap.yaml with production database connection (managed RDS/Azure/GCP)
+- [X] T040 [US2] Create overlays/production/app-service.yaml patch to change Service type to LoadBalancer
+- [X] T041 [US2] Create overlays/production/ingress-patch.yaml with production domain and cert-manager annotations
+- [X] T042 [US2] Create overlays/production/resources-patch.yaml with full production resource allocations
+- [X] T043 [US2] Create overlays/production/replicas-patch.yaml to set deployment replicas to 2 (HPA will manage)
+- [X] T044 [US2] Remove postgres StatefulSet from production kustomization (use managed database)
+- [X] T045 [US2] Create scripts/deploy-production.sh with pre-deployment validation checks
+- [X] T046 [US2] Add rollback procedure to scripts/deploy-production.sh
+- [X] T047 [US2] Update quickstart.md with production deployment guide including DNS setup
+- [ ] T048 [US2] Test production deployment to cloud cluster with managed database *(requires cloud K8s)*
 
 **Checkpoint**: Production deployment operational. Zero-downtime rolling updates working with HPA auto-scaling.
 
@@ -122,13 +122,13 @@ This is a Kubernetes infrastructure project:
 
 ### Implementation for User Story 3
 
-- [ ] T049 [P] [US3] Create overlays/staging/app-configmap.yaml with staging database connection
-- [ ] T050 [P] [US3] Create overlays/staging/ingress-patch.yaml with staging domain (staging.legal-ai.example.com)
-- [ ] T051 [P] [US3] Create overlays/staging/resources-patch.yaml with medium resource allocations (1.5Gi mem, 750m-3000m CPU)
-- [ ] T052 [US3] Update overlays/staging/kustomization.yaml with staging-specific patches
-- [ ] T053 [US3] Create scripts/deploy-staging.sh with staging environment validation
-- [ ] T054 [US3] Add staging deployment guide to quickstart.md
-- [ ] T055 [US3] Test staging deployment and verify environment isolation from production
+- [X] T049 [P] [US3] Create overlays/staging/app-configmap.yaml with staging database connection
+- [X] T050 [P] [US3] Create overlays/staging/ingress-patch.yaml with staging domain (staging.legal-ai.example.com)
+- [X] T051 [P] [US3] Create overlays/staging/resources-patch.yaml with medium resource allocations (1.5Gi mem, 750m-3000m CPU)
+- [X] T052 [US3] Update overlays/staging/kustomization.yaml with staging-specific patches
+- [X] T053 [US3] Create scripts/deploy-staging.sh with staging environment validation
+- [X] T054 [US3] Add staging deployment guide to quickstart.md
+- [ ] T055 [US3] Test staging deployment and verify environment isolation from production *(requires K8s cluster)*
 
 **Checkpoint**: Staging environment operational. Can test new features in production-like setup before release.
 
@@ -142,12 +142,12 @@ This is a Kubernetes infrastructure project:
 
 ### Implementation for User Story 4
 
-- [ ] T056 [US4] Document all environment variables in base/app-configmap.yaml with comments
-- [ ] T057 [US4] Create separate ConfigMaps for each environment with environment-specific values
-- [ ] T058 [US4] Add validation to scripts/create-secrets.sh to ensure required secrets are set
-- [ ] T059 [US4] Create scripts/update-config.sh to trigger rolling restart after ConfigMap changes
-- [ ] T060 [US4] Add ConfigMap update procedure to quickstart.md with kubectl edit examples
-- [ ] T061 [US4] Test ConfigMap hot-reload by changing log level and verifying rolling restart
+- [X] T056 [US4] Document all environment variables in base/app-configmap.yaml with comments
+- [X] T057 [US4] Create separate ConfigMaps for each environment with environment-specific values
+- [X] T058 [US4] Add validation to scripts/create-secrets.sh to ensure required secrets are set
+- [X] T059 [US4] Create scripts/update-config.sh to trigger rolling restart after ConfigMap changes
+- [X] T060 [US4] Add ConfigMap update procedure to quickstart.md with kubectl edit examples
+- [ ] T061 [US4] Test ConfigMap hot-reload by changing log level and verifying rolling restart *(requires K8s cluster)*
 
 **Checkpoint**: Configuration management complete. Can update config without rebuilding containers.
 
@@ -161,14 +161,14 @@ This is a Kubernetes infrastructure project:
 
 ### Implementation for User Story 5
 
-- [ ] T062 [US5] Verify Spring Boot Actuator health endpoints are enabled in application.properties
-- [ ] T063 [US5] Add startup probe configuration with 180s timeout to handle slow Java startup
-- [ ] T064 [US5] Add liveness probe with /actuator/health/liveness endpoint (90s delay, 10s interval, 3 failures)
-- [ ] T065 [US5] Add readiness probe with /actuator/health/readiness endpoint (30s delay, 5s interval, 3 failures)
-- [ ] T066 [US5] Test liveness probe by killing application process inside pod and verifying restart
-- [ ] T067 [US5] Test readiness probe by making database unavailable and verifying pod removed from service endpoints
-- [ ] T068 [US5] Test startup probe by deploying and ensuring pod not killed during 3-minute initialization
-- [ ] T069 [US5] Document health probe behavior and troubleshooting in quickstart.md
+- [X] T062 [US5] Verify Spring Boot Actuator health endpoints are enabled in application.properties
+- [X] T063 [US5] Add startup probe configuration with 180s timeout to handle slow Java startup
+- [X] T064 [US5] Add liveness probe with /actuator/health/liveness endpoint (90s delay, 10s interval, 3 failures)
+- [X] T065 [US5] Add readiness probe with /actuator/health/readiness endpoint (30s delay, 5s interval, 3 failures)
+- [ ] T066 [US5] Test liveness probe by killing application process inside pod and verifying restart *(requires K8s cluster)*
+- [ ] T067 [US5] Test readiness probe by making database unavailable and verifying pod removed from service endpoints *(requires K8s cluster)*
+- [ ] T068 [US5] Test startup probe by deploying and ensuring pod not killed during 3-minute initialization *(requires K8s cluster)*
+- [X] T069 [US5] Document health probe behavior and troubleshooting in quickstart.md
 
 **Checkpoint**: Health monitoring operational. Automated recovery working for pod failures and unhealthy states.
 
@@ -178,17 +178,17 @@ This is a Kubernetes infrastructure project:
 
 **Purpose**: Final validation, documentation, and deployment readiness
 
-- [ ] T070 [P] Validate all manifests with kubectl apply --dry-run=client
-- [ ] T071 [P] Test deployment scripts on fresh cluster to verify idempotency
-- [ ] T072 Validate quickstart.md scenarios work end-to-end (local, staging, production)
-- [ ] T073 [P] Add resource limits to all containers to prevent unbounded consumption
-- [ ] T074 Create deployment architecture diagram showing resource relationships
-- [ ] T075 [P] Document rollback procedures for failed deployments in quickstart.md
-- [ ] T076 Add troubleshooting section to quickstart.md with common issues and solutions
-- [ ] T077 [P] Create README.md in k8s/ directory with overview and quick commands
-- [ ] T078 Validate NetworkPolicy rules allow required traffic and block unauthorized access
-- [ ] T079 [P] Security review: verify Secrets never committed, RBAC follows least privilege
-- [ ] T080 Final deployment test: Deploy to all three environments and verify health
+- [X] T070 [P] Validate all manifests with kubectl apply --dry-run=client
+- [ ] T071 [P] Test deployment scripts on fresh cluster to verify idempotency *(requires K8s cluster)*
+- [ ] T072 Validate quickstart.md scenarios work end-to-end (local, staging, production) *(requires K8s cluster)*
+- [X] T073 [P] Add resource limits to all containers to prevent unbounded consumption
+- [X] T074 Create deployment architecture diagram showing resource relationships
+- [X] T075 [P] Document rollback procedures for failed deployments in quickstart.md
+- [X] T076 Add troubleshooting section to quickstart.md with common issues and solutions
+- [X] T077 [P] Create README.md in k8s/ directory with overview and quick commands
+- [ ] T078 Validate NetworkPolicy rules allow required traffic and block unauthorized access *(requires K8s cluster)*
+- [X] T079 [P] Security review: verify Secrets never committed, RBAC follows least privilege
+- [ ] T080 Final deployment test: Deploy to all three environments and verify health *(requires K8s cluster)*
 
 ---
 

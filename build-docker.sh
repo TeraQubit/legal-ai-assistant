@@ -2,7 +2,7 @@
 
 set -e
 
-IMAGE_NAME="legal-ai-app"
+IMAGE_NAME="legal-ai-assistant"
 TAG="${1:-latest}"
 
 echo "Building Docker image: ${IMAGE_NAME}:${TAG}"
