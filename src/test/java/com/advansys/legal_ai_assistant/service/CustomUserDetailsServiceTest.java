@@ -2,6 +2,7 @@ package com.advansys.legal_ai_assistant.service;
 
 import com.advansys.legal_ai_assistant.model.User;
 import com.advansys.legal_ai_assistant.repository.UserRepository;
+import com.advansys.legal_ai_assistant.security.LoginAttemptService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -21,6 +22,9 @@ class CustomUserDetailsServiceTest {
     @Mock
     private UserRepository userRepository;
 
+    @Mock
+    private LoginAttemptService loginAttemptService;
+
     @InjectMocks
     private CustomUserDetailsService customUserDetailsService;
 
@@ -32,6 +36,7 @@ class CustomUserDetailsServiceTest {
         user.setEnabled(true);
 
         when(userRepository.findByUsername("admin")).thenReturn(Optional.of(user));
+        when(loginAttemptService.isBlocked("admin")).thenReturn(false);
 
         var userDetails = customUserDetailsService.loadUserByUsername("admin");
 

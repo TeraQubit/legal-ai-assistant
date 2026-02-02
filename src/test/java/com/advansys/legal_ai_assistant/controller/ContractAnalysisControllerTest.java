@@ -5,6 +5,7 @@ import com.advansys.legal_ai_assistant.analysis.model.ComparisonJob;
 import com.advansys.legal_ai_assistant.analysis.service.ContractAnalysisJobService;
 import com.advansys.legal_ai_assistant.analysis.service.ContractComparisonService;
 import com.advansys.legal_ai_assistant.model.User;
+import com.advansys.legal_ai_assistant.security.JwtAuthenticationFilter;
 import com.advansys.legal_ai_assistant.service.SessionDocumentStore;
 import com.advansys.legal_ai_assistant.util.AuthenticationHelper;
 import org.junit.jupiter.api.Test;
@@ -45,6 +46,9 @@ class ContractAnalysisControllerTest {
 
     @MockBean
     private AuthenticationHelper authenticationHelper;
+
+    @MockBean
+    private JwtAuthenticationFilter jwtAuthenticationFilter;
 
     @Test
     void analyzeContract_shouldReturnAccepted() throws Exception {

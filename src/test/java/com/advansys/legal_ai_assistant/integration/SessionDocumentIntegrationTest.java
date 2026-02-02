@@ -84,7 +84,7 @@ class SessionDocumentIntegrationTest {
         User user = userRepository.findByUsername("admin").orElseGet(() -> {
             User created = new User();
             created.setUsername("admin");
-            created.setPassword("legal-ai-2024");
+            created.setPassword(passwordEncoder.encode("legal-ai-2024"));
             created.setEnabled(true);
             return userRepository.save(created);
         });
@@ -128,7 +128,8 @@ class SessionDocumentIntegrationTest {
         // Mock embedding model to return random embeddings
         when(embeddingModel.embed(anyString())).thenAnswer(invocation -> {
             float[] embedding = new float[1536];
-            Random random = new Random(invocation.getArgument(0, String.class).hashCode());
+            String seed = String.valueOf(invocation.getArgument(0, String.class));
+            Random random = new Random(seed.hashCode());
             for (int i = 0; i < embedding.length; i++) {
                 embedding[i] = random.nextFloat();
             }
@@ -353,8 +354,10 @@ class SessionDocumentIntegrationTest {
     @DisplayName("Should handle concurrent uploads to different sessions")
     void shouldHandleConcurrentUploadsToDifferentSessions() throws Exception {
         // Arrange
-        String session1 = SessionIdUtils.buildUserSessionId(UUID.fromString(testUserId), "session-concurrent-1");
-        String session2 = SessionIdUtils.buildUserSessionId(UUID.fromString(testUserId), "session-concurrent-2");
+        String rawSession1 = "session-concurrent-1";
+        String rawSession2 = "session-concurrent-2";
+        String session1 = SessionIdUtils.buildUserSessionId(UUID.fromString(testUserId), rawSession1);
+        String session2 = SessionIdUtils.buildUserSessionId(UUID.fromString(testUserId), rawSession2);
 
         try {
             MockMultipartFile file1 = new MockMultipartFile(
@@ -365,12 +368,12 @@ class SessionDocumentIntegrationTest {
             // Act - upload to both sessions
             mockMvc.perform(multipart("/api/session/documents/upload")
                     .file(file1)
-                    .param("sessionId", session1))
+                    .param("sessionId", rawSession1))
                 .andExpect(status().isOk());
 
             mockMvc.perform(multipart("/api/session/documents/upload")
                     .file(file2)
-                    .param("sessionId", session2))
+                    .param("sessionId", rawSession2))
                 .andExpect(status().isOk());
 
             // Assert - documents are isolated

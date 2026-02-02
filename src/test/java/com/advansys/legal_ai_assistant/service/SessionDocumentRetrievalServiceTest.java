@@ -53,7 +53,7 @@ class SessionDocumentRetrievalServiceTest {
             "Payment must be made via bank transfer.",
             new float[]{0.75f, 0.15f, 0.1f}); // Also similar to query
 
-        when(documentStore.getChunks(sessionId)).thenReturn(List.of(chunk1, chunk2, chunk3));
+        when(documentStore.getChunks(sessionId, null)).thenReturn(List.of(chunk1, chunk2, chunk3));
         when(embeddingModel.embed(query)).thenReturn(new float[]{0.85f, 0.1f, 0.05f});
 
         // Act
@@ -72,7 +72,7 @@ class SessionDocumentRetrievalServiceTest {
         String sessionId = "empty-session";
         String query = "Any query";
 
-        when(documentStore.getChunks(sessionId)).thenReturn(List.of());
+        when(documentStore.getChunks(sessionId, null)).thenReturn(List.of());
 
         // Act
         String context = retrievalService.retrieveSessionContext(sessionId, query);
@@ -93,7 +93,7 @@ class SessionDocumentRetrievalServiceTest {
             "Completely unrelated content about cats.",
             new float[]{0.1f, 0.1f, 0.8f}); // Very different from query
 
-        when(documentStore.getChunks(sessionId)).thenReturn(List.of(chunk));
+        when(documentStore.getChunks(sessionId, null)).thenReturn(List.of(chunk));
         when(embeddingModel.embed(query)).thenReturn(new float[]{0.8f, 0.1f, 0.1f});
 
         // Act
@@ -117,7 +117,7 @@ class SessionDocumentRetrievalServiceTest {
         SessionDocumentChunk chunk4 = createChunkWithEmbedding("doc-1", sessionId, 3, "Content 4", new float[]{0.76f, 0.14f, 0.1f});
         SessionDocumentChunk chunk5 = createChunkWithEmbedding("doc-1", sessionId, 4, "Content 5", new float[]{0.75f, 0.15f, 0.1f});
 
-        when(documentStore.getChunks(sessionId)).thenReturn(List.of(chunk1, chunk2, chunk3, chunk4, chunk5));
+        when(documentStore.getChunks(sessionId, null)).thenReturn(List.of(chunk1, chunk2, chunk3, chunk4, chunk5));
         when(embeddingModel.embed(query)).thenReturn(queryEmbedding);
 
         // Act
@@ -143,7 +143,7 @@ class SessionDocumentRetrievalServiceTest {
         SessionDocumentChunk chunkWithoutEmbedding = new SessionDocumentChunk("doc-1", sessionId, 1, "Content without embedding");
         // No embedding set
 
-        when(documentStore.getChunks(sessionId)).thenReturn(List.of(chunkWithEmbedding, chunkWithoutEmbedding));
+        when(documentStore.getChunks(sessionId, null)).thenReturn(List.of(chunkWithEmbedding, chunkWithoutEmbedding));
         when(embeddingModel.embed(query)).thenReturn(new float[]{0.8f, 0.1f, 0.1f});
 
         // Act
@@ -159,7 +159,7 @@ class SessionDocumentRetrievalServiceTest {
     void hasSessionDocuments_shouldReturnTrueWhenDocumentsExist() {
         // Arrange
         String sessionId = "session-123";
-        when(documentStore.hasDocuments(sessionId)).thenReturn(true);
+        when(documentStore.hasDocuments(sessionId, null)).thenReturn(true);
 
         // Act & Assert
         assertTrue(retrievalService.hasSessionDocuments(sessionId));
@@ -169,7 +169,7 @@ class SessionDocumentRetrievalServiceTest {
     void hasSessionDocuments_shouldReturnFalseWhenNoDocuments() {
         // Arrange
         String sessionId = "empty-session";
-        when(documentStore.hasDocuments(sessionId)).thenReturn(false);
+        when(documentStore.hasDocuments(sessionId, null)).thenReturn(false);
 
         // Act & Assert
         assertFalse(retrievalService.hasSessionDocuments(sessionId));
@@ -184,7 +184,7 @@ class SessionDocumentRetrievalServiceTest {
         SessionDocumentChunk chunk = createChunkWithEmbedding("doc-1", sessionId, 0,
             "Some content", new float[]{0.8f, 0.1f, 0.1f});
 
-        when(documentStore.getChunks(sessionId)).thenReturn(List.of(chunk));
+        when(documentStore.getChunks(sessionId, null)).thenReturn(List.of(chunk));
         when(embeddingModel.embed(query)).thenThrow(new RuntimeException("Embedding service unavailable"));
 
         // Act
@@ -204,7 +204,7 @@ class SessionDocumentRetrievalServiceTest {
             "Important contract clause", new float[]{0.8f, 0.1f, 0.1f});
         chunk.addMetadata("file_name", "contract.pdf");
 
-        when(documentStore.getChunks(sessionId)).thenReturn(List.of(chunk));
+        when(documentStore.getChunks(sessionId, null)).thenReturn(List.of(chunk));
         when(embeddingModel.embed(query)).thenReturn(new float[]{0.8f, 0.1f, 0.1f});
 
         // Act
@@ -220,7 +220,7 @@ class SessionDocumentRetrievalServiceTest {
         // Arrange
         String sessionId = "session-123";
         SessionDocument doc = new SessionDocument(sessionId, "test.pdf", "application/pdf", 1024);
-        when(documentStore.getDocuments(sessionId)).thenReturn(List.of(doc));
+        when(documentStore.getDocuments(sessionId, null)).thenReturn(List.of(doc));
 
         // Act
         List<SessionDocument> result = retrievalService.getSessionDocuments(sessionId);

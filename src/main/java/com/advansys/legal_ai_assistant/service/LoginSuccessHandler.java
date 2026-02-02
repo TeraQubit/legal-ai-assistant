@@ -20,9 +20,11 @@ public class LoginSuccessHandler extends SimpleUrlAuthenticationSuccessHandler {
     private static final Logger log = LoggerFactory.getLogger(LoginSuccessHandler.class);
 
     private final UserRepository userRepository;
+    private final CustomUserDetailsService customUserDetailsService;
 
-    public LoginSuccessHandler(UserRepository userRepository) {
+    public LoginSuccessHandler(UserRepository userRepository, CustomUserDetailsService customUserDetailsService) {
         this.userRepository = userRepository;
+        this.customUserDetailsService = customUserDetailsService;
         setDefaultTargetUrl("/");
     }
 
@@ -35,6 +37,8 @@ public class LoginSuccessHandler extends SimpleUrlAuthenticationSuccessHandler {
             userRepository.save(user);
             log.info("Updated last login for user: {}", username);
         });
+
+        customUserDetailsService.recordLoginSuccess(username);
 
         super.onAuthenticationSuccess(request, response, authentication);
     }

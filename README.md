@@ -4,6 +4,7 @@ A sophisticated multi-agent LLM orchestration system built with Spring Boot and 
 
 ## Features
 
+### Legal Intelligence
 - **Legal Research** - Case law, statutes, regulations, and legal precedents analysis
 - **Contract Analysis** - Contract review, risk assessment, and clause interpretation
 - **Document Drafting** - Legal document creation and templating
@@ -11,6 +12,14 @@ A sophisticated multi-agent LLM orchestration system built with Spring Boot and 
 - **Multi-Agent Orchestration** - Complex query decomposition and parallel execution
 - **Real-time Streaming** - SSE-based response streaming for immediate feedback
 - **Persistent Chat History** - PostgreSQL-backed conversation memory
+
+### Enterprise Security
+- **JWT Authentication** - Stateless token-based API authentication with 1-hour expiry
+- **BCrypt Password Hashing** - Industry-standard password encryption
+- **Automatic Password Migration** - Transparent migration from legacy plaintext passwords
+- **Login Rate Limiting** - Protection against brute-force attacks (5 attempts, 15-min lockout)
+- **Health Monitoring** - Actuator endpoints for deployment automation
+- **Structured Logging** - JSON-formatted logs with correlation IDs
 
 ## Technology Stack
 
@@ -20,43 +29,65 @@ A sophisticated multi-agent LLM orchestration system built with Spring Boot and 
 | Framework | Spring Boot 3.5.x |
 | AI Integration | Spring AI 1.1.0 |
 | LLM Provider | OpenAI (GPT-4/GPT-3.5) |
-| Database | PostgreSQL 17 with PGVector |
-| Container | Testcontainers |
+| Database | PostgreSQL 16 with pgvector |
+| Security | Spring Security, JWT (JJWT 0.12.5), BCrypt |
+| Containerization | Docker, Docker Compose |
+| CI/CD | GitHub Actions |
 | Build Tool | Maven |
 | Frontend | Thymeleaf, HTML5, CSS3, JavaScript |
 
 ## Prerequisites
 
 - Java 25 or later
-- Docker (for Testcontainers - auto-provisions PostgreSQL)
+- Docker and Docker Compose (for development and production)
 - OpenAI API key
+- PostgreSQL 16+ with pgvector extension (for production)
 
 ## Quick Start
 
-### 1. Clone the repository
+### Option 1: Docker Compose (Recommended)
 
 ```bash
+# Clone the repository
 git clone <repository-url>
 cd legal-ai-assistant
+
+# Set environment variables (create .env file)
+cat > .env << EOF
+JWT_SECRET=your-256-bit-secret-key-min-32-chars
+OPENAI_API_KEY=your-openai-api-key
+EOF
+
+# Start the application
+docker-compose up -d
+
+# View logs
+docker-compose logs -f app
 ```
 
-### 2. Set up environment variables
+### Option 2: Local Development
 
 ```bash
+# Clone the repository
+git clone <repository-url>
+cd legal-ai-assistant
+
+# Set up environment variables
 export OPENAI_API_KEY=your-openai-api-key
-```
+export JWT_SECRET=dev-secret-key-min-32-characters
 
-### 3. Run the application
+# Start PostgreSQL (via Docker Compose)
+docker-compose up -d postgres
 
-```bash
+# Run the application
 ./mvnw spring-boot:run
 ```
 
-The application will automatically provision a PostgreSQL database with PGVector using Testcontainers.
-
-### 4. Access the application
+### Access the Application
 
 Open your browser and navigate to: http://localhost:8080
+
+**Default credentials**: Set up users via database or use the authentication API.
 
 ## Project Structure
 
@@ -86,6 +117,61 @@ src/main/java/com/advansys/legal_ai_assistant/
 ├── repository/                          # Data access layer
 └── dto/                                 # Data transfer objects
 ```
+
+## Authentication
+
+The application supports both session-based and token-based authentication:
+
+### Session-Based Authentication
+
+Traditional form login for web interface access:
+
+```bash
+# Login via web form
+curl -X POST http://localhost:8080/login \
+  -d "username=yourusername&password=yourpassword" \
+  -c cookies.txt
+
+# Subsequent requests use the session cookie
+curl -b cookies.txt http://localhost:8080/api/chat/stream
+```
+
+### JWT Token Authentication
+
+Stateless API authentication for programmatic access:
+
+```bash
+# Obtain JWT token
+TOKEN=$(curl -s -X POST http://localhost:8080/api/auth/token \
+  -H "Content-Type: application/json" \
+  -d '{"username":"yourusername","password":"yourpassword"}' \
+  | jq -r '.accessToken')
+
+# Use token for API requests
+curl -H "Authorization: Bearer $TOKEN" \
+  http://localhost:8080/api/auth/me
+```
+
+**Token Properties:**
+- Expiry: 1 hour (configurable via `JWT_EXPIRATION_MS`)
+- Algorithm: HS256
+- Stateless validation
+
+### Security Features
+
+- **Password Security**: All passwords stored as BCrypt hashes
+- **Rate Limiting**: 5 failed login attempts trigger 15-minute account lockout
+- **Password Migration**: Legacy plaintext passwords automatically migrated on first login
+- **CORS Protection**: Configured for same-origin requests
+
+### Authentication Endpoints
+
+| Method | Endpoint | Description | Auth Required |
+|--------|----------|-------------|---------------|
+| POST | `/api/auth/token` | Obtain JWT token | No |
+| GET | `/api/auth/status` | Check authentication status | Optional |
+| GET | `/api/auth/me` | Get current user info | Yes |
+| GET | `/actuator/health` | Health check endpoint | No |
 
 ## API Endpoints
 
@@ -172,8 +258,17 @@ Query      Query
 Key configuration options in `application.properties`:
 
 ```properties
+# Security & Authentication
+jwt.secret=${JWT_SECRET}                      # Required: min 256-bit key
+jwt.expiration-ms=3600000                      # Optional: 1 hour default
+
 # OpenAI API Key (required)
 spring.ai.openai.api-key=${OPENAI_API_KEY}
+
+# Database
+spring.datasource.url=${SPRING_DATASOURCE_URL}
+spring.datasource.username=${SPRING_DATASOURCE_USERNAME}
+spring.datasource.password=${SPRING_DATASOURCE_PASSWORD}
 
 # JPA/Hibernate
 spring.jpa.hibernate.ddl-auto=update
@@ -182,7 +277,22 @@ spring.jpa.hibernate.ddl-auto=update
 spring.ai.vectorstore.pgvector.index-type=HNSW
 spring.ai.vectorstore.pgvector.distance-type=COSINE_DISTANCE
 spring.ai.vectorstore.pgvector.dimensions=1536
+
+# Health & Monitoring
+management.endpoints.web.exposure.include=health,info
+management.endpoint.health.show-details=when_authorized
 ```
+
+### Environment Variables
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `JWT_SECRET` | Yes | - | JWT signing key (min 32 characters) |
+| `JWT_EXPIRATION_MS` | No | 3600000 | Token expiry in milliseconds |
+| `OPENAI_API_KEY` | Yes | - | OpenAI API key for LLM access |
+| `SPRING_DATASOURCE_URL` | Yes | - | PostgreSQL connection URL |
+| `SPRING_DATASOURCE_USERNAME` | Yes | - | Database username |
+| `SPRING_DATASOURCE_PASSWORD` | Yes | - | Database password |
 
 ## Extending the System
 
@@ -236,10 +346,54 @@ public class TaxLawAgent extends AbstractLegalAgent {
 ./mvnw spring-boot:run -Dspring-boot.run.jvmArguments="-Dlogging.level.com.advansys=DEBUG"
 ```
 
+## Deployment
+
+### Docker
+
+Build and run the application using Docker:
+
+```bash
+# Build Docker image
+./build-docker.sh
+
+# Or manually
+docker build -t legal-ai-assistant:latest .
+
+# Run with environment variables
+docker run -p 8080:8080 \
+  -e JWT_SECRET=your-secret-key \
+  -e SPRING_DATASOURCE_URL=jdbc:postgresql://host:5432/legal_ai \
+  -e SPRING_DATASOURCE_USERNAME=postgres \
+  -e SPRING_DATASOURCE_PASSWORD=password \
+  -e OPENAI_API_KEY=your-openai-key \
+  legal-ai-assistant:latest
+```
+
+### Production Deployment
+
+For production deployment guidelines, see [DEPLOYMENT.md](DEPLOYMENT.md).
+
+**Key considerations:**
+- Use strong `JWT_SECRET` (min 256 bits / 32+ characters)
+- Enable HTTPS/TLS in production
+- Use managed PostgreSQL with automated backups
+- Configure proper CORS policies
+- Enable structured logging and monitoring
+- Set up health check endpoints for load balancers
+
+### CI/CD
+
+GitHub Actions workflow automatically:
+- Runs tests on every push
+- Builds Docker images on main branch
+- Pushes to GitHub Container Registry (ghcr.io)
+
 ## License
 
 See [LICENSE](LICENSE) file for details.
 
 ## Documentation
 
-For detailed technical architecture, see [ARCHITECTURE.md](ARCHITECTURE.md).
+- [DEPLOYMENT.md](DEPLOYMENT.md) - Production deployment guide
+- [ARCHITECTURE.md](ARCHITECTURE.md) - Technical architecture (if available)
+- [specs/003-enterprise-infrastructure/](specs/003-enterprise-infrastructure/) - Infrastructure feature specs

@@ -28,6 +28,15 @@ public class User {
     @Column(name = "last_login_at")
     private LocalDateTime lastLoginAt;
 
+    @Column(name = "failed_login_attempts", nullable = false)
+    private int failedLoginAttempts = 0;
+
+    @Column(name = "lockout_end_time")
+    private LocalDateTime lockoutEndTime;
+
+    @Column(name = "password_updated_at")
+    private LocalDateTime passwordUpdatedAt;
+
     @PrePersist
     public void onCreate() {
         if (createdAt == null) {
@@ -81,5 +90,46 @@ public class User {
 
     public void setLastLoginAt(LocalDateTime lastLoginAt) {
         this.lastLoginAt = lastLoginAt;
+    }
+
+    public int getFailedLoginAttempts() {
+        return failedLoginAttempts;
+    }
+
+    public void setFailedLoginAttempts(int failedLoginAttempts) {
+        this.failedLoginAttempts = failedLoginAttempts;
+    }
+
+    public LocalDateTime getLockoutEndTime() {
+        return lockoutEndTime;
+    }
+
+    public void setLockoutEndTime(LocalDateTime lockoutEndTime) {
+        this.lockoutEndTime = lockoutEndTime;
+    }
+
+    public LocalDateTime getPasswordUpdatedAt() {
+        return passwordUpdatedAt;
+    }
+
+    public void setPasswordUpdatedAt(LocalDateTime passwordUpdatedAt) {
+        this.passwordUpdatedAt = passwordUpdatedAt;
+    }
+
+    public boolean isAccountLocked() {
+        return lockoutEndTime != null && LocalDateTime.now().isBefore(lockoutEndTime);
+    }
+
+    public void incrementFailedAttempts() {
+        this.failedLoginAttempts++;
+    }
+
+    public void resetFailedAttempts() {
+        this.failedLoginAttempts = 0;
+        this.lockoutEndTime = null;
+    }
+
+    public void lockAccount(java.time.Duration duration) {
+        this.lockoutEndTime = LocalDateTime.now().plus(duration);
     }
 }

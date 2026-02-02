@@ -190,6 +190,10 @@ public class SessionDocumentStore {
      * Removes all documents and chunks for a session.
      */
     public void removeSession(String sessionId) {
+        if (sessionId == null || sessionId.isBlank()) {
+            log.debug("Skipping session removal for empty session id");
+            return;
+        }
         sessionDocuments.remove(sessionId);
         sessionChunks.remove(sessionId);
         log.info("Removed all documents and chunks for session '{}'", sessionId);

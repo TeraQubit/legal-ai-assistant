@@ -1,0 +1,317 @@
+openapi: 3.1.0
+info:
+  title: Legal AI Assistant - Authentication API
+  description: |
+    Authentication endpoints for the Legal AI Assistant MVP.
+    Supports both session-based (existing) and token-based (new) authentication.
+  version: 1.0.0
+  contact:
+    name: Advansys
+servers:
+  - url: /api
+    description: API base path
+
+paths:
+  /auth/token:
+    post:
+      summary: Obtain access token
+      description: |
+        Exchange username/password credentials for a JWT access token.
+        Token is valid for 1 hour.
+
+        Rate limiting: Account locked for 15 minutes after 5 failed attempts.
+      operationId: createToken
+      tags:
+        - Authentication
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenRequest'
+            example:
+              username: "john.doe"
+              password: "securePassword123"
+      responses:
+        '200':
+          description: Token issued successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+              example:
+                accessToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+                tokenType: "Bearer"
+                expiresIn: 3600
+                expiresAt: "2026-02-02T11:30:00Z"
+        '401':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: "invalid_credentials"
+                message: "Invalid username or password"
+                timestamp: "2026-02-02T10:30:00Z"
+        '423':
+          description: Account locked due to too many failed attempts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error: "account_locked"
+                message: "Account locked. Try again in 14 minutes."
+                lockoutEndsAt: "2026-02-02T10:45:00Z"
+                timestamp: "2026-02-02T10:31:00Z"
+
+  /auth/status:
+    get:
+      summary: Check authentication status
+      description: Returns whether the current request is authenticated (session or token)
+      operationId: getAuthStatus
+      tags:
+        - Authentication
+      security:
+        - BearerAuth: []
+        - SessionAuth: []
+        - {}  # Also allows unauthenticated
+      responses:
+        '200':
+          description: Authentication status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthStatusResponse'
+              examples:
+                authenticated:
+                  summary: Authenticated user
+                  value:
+                    authenticated: true
+                    username: "john.doe"
+                    authMethod: "token"
+                unauthenticated:
+                  summary: Not authenticated
+                  value:
+                    authenticated: false
+                    username: null
+                    authMethod: null
+
+  /auth/me:
+    get:
+      summary: Get current user info
+      description: Returns detailed information about the authenticated user
+      operationId: getCurrentUser
+      tags:
+        - Authentication
+      security:
+        - BearerAuth: []
+        - SessionAuth: []
+      responses:
+        '200':
+          description: User information
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserInfoResponse'
+              example:
+                id: "550e8400-e29b-41d4-a716-446655440000"
+                username: "john.doe"
+                enabled: true
+                createdAt: "2026-01-15T09:00:00Z"
+                lastLoginAt: "2026-02-02T10:30:00Z"
+        '401':
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /health:
+    get:
+      summary: Health check endpoint
+      description: |
+        Returns health status of the application and its dependencies.
+        Used for deployment automation and monitoring.
+      operationId: getHealth
+      tags:
+        - Health
+      responses:
+        '200':
+          description: System is healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              example:
+                status: "UP"
+                components:
+                  db:
+                    status: "UP"
+                    details:
+                      database: "PostgreSQL"
+                      validationQuery: "isValid()"
+                  diskSpace:
+                    status: "UP"
+                    details:
+                      total: 107374182400
+                      free: 85899345920
+                timestamp: "2026-02-02T10:30:00Z"
+        '503':
+          description: System is unhealthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              example:
+                status: "DOWN"
+                components:
+                  db:
+                    status: "DOWN"
+                    details:
+                      error: "Connection refused"
+                timestamp: "2026-02-02T10:30:00Z"
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT token obtained from /auth/token endpoint
+    SessionAuth:
+      type: apiKey
+      in: cookie
+      name: JSESSIONID
+      description: Session cookie from form login
+
+  schemas:
+    TokenRequest:
+      type: object
+      required:
+        - username
+        - password
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 50
+          description: User's username
+        password:
+          type: string
+          minLength: 1
+          description: User's password
+          format: password
+
+    TokenResponse:
+      type: object
+      properties:
+        accessToken:
+          type: string
+          description: JWT access token
+        tokenType:
+          type: string
+          enum: [Bearer]
+          description: Token type (always "Bearer")
+        expiresIn:
+          type: integer
+          format: int64
+          description: Token validity in seconds
+        expiresAt:
+          type: string
+          format: date-time
+          description: Token expiration timestamp
+
+    AuthStatusResponse:
+      type: object
+      properties:
+        authenticated:
+          type: boolean
+          description: Whether the request is authenticated
+        username:
+          type: string
+          nullable: true
+          description: Username if authenticated
+        authMethod:
+          type: string
+          nullable: true
+          enum: [token, session]
+          description: Authentication method used
+
+    UserInfoResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: User's unique identifier
+        username:
+          type: string
+          description: User's username
+        enabled:
+          type: boolean
+          description: Whether the account is enabled
+        createdAt:
+          type: string
+          format: date-time
+          description: Account creation timestamp
+        lastLoginAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Last successful login timestamp
+
+    HealthResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [UP, DOWN, UNKNOWN]
+          description: Overall health status
+        components:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/ComponentHealth'
+          description: Health status of individual components
+        timestamp:
+          type: string
+          format: date-time
+          description: Health check timestamp
+
+    ComponentHealth:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [UP, DOWN, UNKNOWN]
+          description: Component health status
+        details:
+          type: object
+          additionalProperties: true
+          description: Component-specific details
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+          description: Error code
+        message:
+          type: string
+          description: Human-readable error message
+        lockoutEndsAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When account lockout expires (for locked accounts)
+        timestamp:
+          type: string
+          format: date-time
+          description: Error timestamp
+
+tags:
+  - name: Authentication
+    description: User authentication and token management
+  - name: Health
+    description: System health and readiness checks

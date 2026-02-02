@@ -91,8 +91,8 @@ class SessionDocumentIngestionServiceTest {
         assertEquals(2, result.getChunkCount());
 
         // Verify store interactions
-        verify(documentStore).addDocument(eq(sessionId), any(SessionDocument.class));
-        verify(documentStore, times(2)).addChunk(eq(sessionId), any(SessionDocumentChunk.class));
+        verify(documentStore).addDocument(eq(sessionId), isNull(), any(SessionDocument.class));
+        verify(documentStore, times(2)).addChunk(eq(sessionId), isNull(), any(SessionDocumentChunk.class));
     }
 
     @Test
@@ -106,7 +106,7 @@ class SessionDocumentIngestionServiceTest {
             ingestionService.ingestDocument(sessionId, file)
         );
 
-        verify(documentStore, never()).addDocument(anyString(), any());
+        verify(documentStore, never()).addDocument(anyString(), any(), any(SessionDocument.class));
     }
 
     @Test
@@ -129,7 +129,7 @@ class SessionDocumentIngestionServiceTest {
         String sessionId = "session-123";
         MultipartFile file = createMockFile("doc.pdf", "application/pdf", "content");
 
-        when(documentStore.getDocumentCount(sessionId)).thenReturn(5); // Already at max
+        when(documentStore.getDocumentCount(sessionId, null)).thenReturn(5); // Already at max
 
         // Act & Assert
         assertThrows(IllegalStateException.class, () ->
@@ -157,8 +157,8 @@ class SessionDocumentIngestionServiceTest {
         assertNotNull(result.getErrorMessage());
         assertTrue(result.getErrorMessage().contains("Failed to extract text"));
 
-        verify(documentStore).addDocument(eq(sessionId), any(SessionDocument.class));
-        verify(documentStore, never()).addChunk(anyString(), any());
+        verify(documentStore).addDocument(eq(sessionId), isNull(), any(SessionDocument.class));
+        verify(documentStore, never()).addChunk(anyString(), any(), any(SessionDocumentChunk.class));
     }
 
     @Test
@@ -223,14 +223,14 @@ class SessionDocumentIngestionServiceTest {
         doc.setId(documentId);
         doc.setStoredFileName("uuid_test.pdf");
 
-        when(documentStore.getDocument(sessionId, documentId)).thenReturn(doc);
+        when(documentStore.getDocument(sessionId, null, documentId)).thenReturn(doc);
 
         // Act
         ingestionService.deleteDocument(sessionId, documentId);
 
         // Assert
         verify(storageService).deleteFile(sessionId, "uuid_test.pdf");
-        verify(documentStore).removeDocument(sessionId, documentId);
+        verify(documentStore).removeDocument(sessionId, null, documentId);
     }
 
     @Test
@@ -239,7 +239,7 @@ class SessionDocumentIngestionServiceTest {
         String sessionId = "session-123";
         String documentId = "non-existent";
 
-        when(documentStore.getDocument(sessionId, documentId)).thenReturn(null);
+        when(documentStore.getDocument(sessionId, null, documentId)).thenReturn(null);
 
         // Act & Assert - should not throw
         assertDoesNotThrow(() ->
@@ -254,7 +254,7 @@ class SessionDocumentIngestionServiceTest {
         SessionDocument doc1 = new SessionDocument(sessionId, "doc1.pdf", "application/pdf", 1024);
         SessionDocument doc2 = new SessionDocument(sessionId, "doc2.pdf", "application/pdf", 2048);
 
-        when(documentStore.getDocuments(sessionId)).thenReturn(List.of(doc1, doc2));
+        when(documentStore.getDocuments(sessionId, null)).thenReturn(List.of(doc1, doc2));
 
         // Act
         List<SessionDocument> result = ingestionService.getSessionDocuments(sessionId);

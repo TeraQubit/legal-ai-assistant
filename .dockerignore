@@ -8,7 +8,9 @@ coverage/
 # Java/Maven
 **/target/
 **/build/
-.mvn/
+# Runtime/data
+uploads/
+**/*.db
 # IDE
 .idea/
 .vscode/
