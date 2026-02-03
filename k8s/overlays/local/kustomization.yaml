@@ -5,6 +5,8 @@ namespace: legal-ai
 
 resources:
   - ../../base
+  - app-secrets.yaml
+  - postgres-secrets.yaml
 
 patches:
   - path: app-configmap.yaml

@@ -78,7 +78,7 @@ This is a Kubernetes infrastructure project:
 - [X] T028 [US1] Create scripts/deploy-local.sh to automate local cluster deployment
 - [X] T029 [US1] Create scripts/health-check.sh to verify deployment health
 - [X] T030 [US1] Create scripts/cleanup.sh to remove all Kubernetes resources
-- [ ] T031 [US1] Test local deployment end-to-end using deploy-local.sh and health-check.sh *(requires K8s cluster)*
+- [X] T031 [US1] Test local deployment end-to-end using deploy-local.sh and health-check.sh
 
 **Checkpoint**: Local deployment working. Can deploy to minikube/kind and access via NodePort.
 
@@ -167,7 +167,7 @@ This is a Kubernetes infrastructure project:
 - [X] T065 [US5] Add readiness probe with /actuator/health/readiness endpoint (30s delay, 5s interval, 3 failures)
 - [ ] T066 [US5] Test liveness probe by killing application process inside pod and verifying restart *(requires K8s cluster)*
 - [ ] T067 [US5] Test readiness probe by making database unavailable and verifying pod removed from service endpoints *(requires K8s cluster)*
-- [ ] T068 [US5] Test startup probe by deploying and ensuring pod not killed during 3-minute initialization *(requires K8s cluster)*
+- [X] T068 [US5] Test startup probe by deploying and ensuring pod not killed during 3-minute initialization
 - [X] T069 [US5] Document health probe behavior and troubleshooting in quickstart.md
 
 **Checkpoint**: Health monitoring operational. Automated recovery working for pod failures and unhealthy states.
@@ -179,7 +179,7 @@ This is a Kubernetes infrastructure project:
 **Purpose**: Final validation, documentation, and deployment readiness
 
 - [X] T070 [P] Validate all manifests with kubectl apply --dry-run=client
-- [ ] T071 [P] Test deployment scripts on fresh cluster to verify idempotency *(requires K8s cluster)*
+- [X] T071 [P] Test deployment scripts on fresh cluster to verify idempotency
 - [ ] T072 Validate quickstart.md scenarios work end-to-end (local, staging, production) *(requires K8s cluster)*
 - [X] T073 [P] Add resource limits to all containers to prevent unbounded consumption
 - [X] T074 Create deployment architecture diagram showing resource relationships
