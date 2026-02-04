@@ -1,5 +1,6 @@
 package com.advansys.legal_ai_assistant.controller;
 
+import com.advansys.legal_ai_assistant.cache.CachedChatService;
 import com.advansys.legal_ai_assistant.dto.ChatRequest;
 import com.advansys.legal_ai_assistant.dto.ChatResponse;
 import com.advansys.legal_ai_assistant.service.AgentOrchestratorService;
@@ -19,11 +20,14 @@ public class ChatController {
     private static final Logger log = LoggerFactory.getLogger(ChatController.class);
 
     private final AgentOrchestratorService orchestratorService;
+    private final CachedChatService cachedChatService;
     private final AuthenticationHelper authenticationHelper;
 
     public ChatController(AgentOrchestratorService orchestratorService,
+                          CachedChatService cachedChatService,
                           AuthenticationHelper authenticationHelper) {
         this.orchestratorService = orchestratorService;
+        this.cachedChatService = cachedChatService;
         this.authenticationHelper = authenticationHelper;
     }
 
@@ -45,7 +49,7 @@ public class ChatController {
             return Flux.just("{\"error\":\"Message cannot be empty\"}");
         }
 
-        return orchestratorService.streamRequest(request.sessionId(), user.getId(), request.message())
+        return cachedChatService.streamChat(request.sessionId(), user.getId(), request.message())
             .doOnSubscribe(s -> {
                 log.info("[CONTROLLER] ===== SUBSCRIBED TO ORCHESTRATOR STREAM =====");
                 log.info("[CONTROLLER] Session: {}", userSessionId);

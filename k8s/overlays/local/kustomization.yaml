@@ -1,14 +1,14 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-namespace: legal-ai
-
 resources:
   - ../../base
+  - app-configmap.yaml
   - app-secrets.yaml
   - postgres-secrets.yaml
 
-patches:
-  - path: app-configmap.yaml
-  - path: app-service.yaml
-  - path: resources-patch.yaml
+patchesStrategicMerge:
+  - app-service.yaml
+  - resources-patch.yaml
+  - redis-patch.yaml
+  - redis-configmap.yaml

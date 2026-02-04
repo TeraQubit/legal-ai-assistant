@@ -1,5 +1,6 @@
 package com.advansys.legal_ai_assistant.analysis.model;
 
+import java.io.Serializable;
 import java.util.List;
 import java.util.UUID;
 
@@ -12,5 +13,5 @@ public record ClauseRisk(
     int riskScore,
     RiskSeverity severity,
     List<String> riskFactors
-) {
+) implements Serializable {
 }

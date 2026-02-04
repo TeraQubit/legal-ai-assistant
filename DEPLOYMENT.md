@@ -40,6 +40,12 @@ The application will be available at `http://localhost:8080`.
 | `SPRING_DATASOURCE_URL` | PostgreSQL connection URL | jdbc:postgresql://... | Yes |
 | `SPRING_DATASOURCE_USERNAME` | Database username | postgres | Yes |
 | `SPRING_DATASOURCE_PASSWORD` | Database password | postgres | Yes |
+| `REDIS_HOST` | Redis hostname | localhost | Yes |
+| `REDIS_PORT` | Redis port | 6379 | No |
+| `REDIS_PASSWORD` | Redis password (optional) | (empty) | No |
+| `REDIS_DATABASE` | Redis database index | 0 | No |
+| `REDIS_SSL_ENABLED` | Enable Redis TLS/SSL | false | No |
+| `SESSION_NAMESPACE` | Spring Session namespace | legal-ai:docker:session | No |
 | `SPRING_PROFILES_ACTIVE` | Active Spring profile | docker | No |
 
 ## Deployment Options
@@ -55,6 +61,8 @@ JWT_SECRET=your-secure-secret-at-least-32-characters-long
 POSTGRES_DB=legal_ai
 POSTGRES_USER=postgres
 POSTGRES_PASSWORD=secure-password
+REDIS_HOST=redis
+REDIS_PORT=6379
 EOF
 
 # Start services
@@ -183,6 +191,21 @@ spec:
             configMapKeyRef:
               name: legal-ai-config
               key: database-url
+        - name: REDIS_HOST
+          valueFrom:
+            configMapKeyRef:
+              name: app-config
+              key: REDIS_HOST
+        - name: REDIS_PORT
+          valueFrom:
+            configMapKeyRef:
+              name: app-config
+              key: REDIS_PORT
+        - name: REDIS_SSL_ENABLED
+          valueFrom:
+            configMapKeyRef:
+              name: app-config
+              key: REDIS_SSL_ENABLED
         - name: SPRING_PROFILES_ACTIVE
           value: "docker"
         livenessProbe:

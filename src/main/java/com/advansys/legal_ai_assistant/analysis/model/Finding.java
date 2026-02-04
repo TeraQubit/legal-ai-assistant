@@ -1,6 +1,7 @@
 package com.advansys.legal_ai_assistant.analysis.model;
 
 import java.util.List;
+import java.io.Serializable;
 
 /**
  * Key finding from analysis.
@@ -8,7 +9,7 @@ import java.util.List;
 public record Finding(
     String title,
     String description,
-    RiskSeverity severity,
+    Priority priority,
     List<ClauseType> relatedClauseTypes
-) {
+) implements Serializable {
 }

@@ -7,6 +7,7 @@ import com.advansys.legal_ai_assistant.model.SessionDocument;
 import com.advansys.legal_ai_assistant.model.User;
 import com.advansys.legal_ai_assistant.security.JwtAuthenticationFilter;
 import com.advansys.legal_ai_assistant.service.SessionDocumentIngestionService;
+import com.advansys.legal_ai_assistant.cache.CacheInvalidationService;
 import com.advansys.legal_ai_assistant.util.AuthenticationHelper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,6 +40,9 @@ class SessionDocumentControllerTest {
 
     @MockBean
     private SessionDocumentIngestionService ingestionService;
+
+    @MockBean
+    private CacheInvalidationService cacheInvalidationService;
 
     @MockBean
     private AuthenticationHelper authenticationHelper;

@@ -1,5 +1,6 @@
 package com.advansys.legal_ai_assistant.model;
 
+import java.io.Serializable;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -9,7 +10,7 @@ import java.util.UUID;
  * Represents a session-scoped document that is temporarily stored in memory.
  * Unlike LegalDocument, this is not persisted to the database.
  */
-public class SessionDocument {
+public class SessionDocument implements Serializable {
 
     private String id;
     private String sessionId;

@@ -42,6 +42,24 @@ A sophisticated multi-agent LLM orchestration system built with Spring Boot and 
 - Docker and Docker Compose (for development and production)
 - OpenAI API key
 - PostgreSQL 16+ with pgvector extension (for production)
+- Redis 7+ (for caching and session persistence)
+
+## Redis Caching & Sessions
+
+The application uses Redis for distributed caching and session persistence. When running with Docker Compose,
+Redis is included automatically. For local development or production, configure the following environment variables:
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `REDIS_HOST` | Redis hostname | localhost |
+| `REDIS_PORT` | Redis port | 6379 |
+| `REDIS_PASSWORD` | Redis password (optional) | (empty) |
+| `REDIS_DATABASE` | Redis database index | 0 |
+| `REDIS_TIMEOUT` | Connection timeout (ms) | 2000 |
+| `REDIS_MAX_CONNECTIONS` | Lettuce pool max connections | 10 |
+| `REDIS_SSL_ENABLED` | Enable TLS/SSL | false |
+| `SESSION_NAMESPACE` | Session key namespace | legal-ai:local:session |
+| `CACHE_ENV` | Cache namespace environment | local |
 
 ## Quick Start
 
@@ -56,6 +74,8 @@ cd legal-ai-assistant
 cat > .env << EOF
 JWT_SECRET=your-256-bit-secret-key-min-32-chars
 OPENAI_API_KEY=your-openai-api-key
+REDIS_HOST=redis
+REDIS_PORT=6379
 EOF
 
 # Start the application

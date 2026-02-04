@@ -14,6 +14,11 @@ data:
   SPRING_DATASOURCE_URL: "jdbc:postgresql://postgres:5432/legal_ai"
   # Database user (password provided via Secret)
   SPRING_DATASOURCE_USERNAME: "postgres"
+  # Redis connection for cache/session storage
+  REDIS_HOST: "redis"
+  REDIS_PORT: "6379"
+  REDIS_DATABASE: "0"
+  REDIS_SSL_ENABLED: "false"
   # JWT token expiration in milliseconds
   JWT_EXPIRATION_MS: "3600000"
   # Application log level

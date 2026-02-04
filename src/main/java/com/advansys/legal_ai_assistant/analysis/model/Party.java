@@ -1,5 +1,6 @@
 package com.advansys.legal_ai_assistant.analysis.model;
 
+import java.io.Serializable;
 import java.util.List;
 
 /**
@@ -10,5 +11,5 @@ public record Party(
     PartyRole role,
     PartyType type,
     List<String> aliases
-) {
+) implements Serializable {
 }

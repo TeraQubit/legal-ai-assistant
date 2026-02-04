@@ -1,5 +1,6 @@
 package com.advansys.legal_ai_assistant.analysis.model;
 
+import java.io.Serializable;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
@@ -8,7 +9,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Tracks an async analysis job and its results.
  */
-public class AnalysisJob {
+public class AnalysisJob implements Serializable {
 
     private final UUID id;
     private final String sessionId;

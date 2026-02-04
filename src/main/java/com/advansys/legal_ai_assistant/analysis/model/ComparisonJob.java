@@ -1,12 +1,13 @@
 package com.advansys.legal_ai_assistant.analysis.model;
 
+import java.io.Serializable;
 import java.time.Instant;
 import java.util.UUID;
 
 /**
  * Tracks an async comparison job.
  */
-public class ComparisonJob {
+public class ComparisonJob implements Serializable {
 
     private final UUID id;
     private final String sessionId;

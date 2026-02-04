@@ -3,6 +3,7 @@ package com.advansys.legal_ai_assistant.service;
 import com.advansys.legal_ai_assistant.agent.AgentResponse;
 import com.advansys.legal_ai_assistant.agent.AgentType;
 import com.advansys.legal_ai_assistant.agent.LegalAgent;
+import com.advansys.legal_ai_assistant.cache.CachedAgentService;
 import com.advansys.legal_ai_assistant.memory.MemoryManager;
 import com.advansys.legal_ai_assistant.memory.UnifiedContext;
 import com.advansys.legal_ai_assistant.workflow.OrchestratorWorkersWorkflow;
@@ -33,17 +34,20 @@ public class AgentOrchestratorService {
     private final Map<AgentType, LegalAgent> agents;
     private final ChatMemory chatMemory;
     private final MemoryManager memoryManager;
+    private final CachedAgentService cachedAgentService;
 
     public AgentOrchestratorService(
             RoutingWorkflow routingWorkflow,
             OrchestratorWorkersWorkflow orchestratorWorkflow,
             List<LegalAgent> agentList,
             ChatMemory chatMemory,
-            MemoryManager memoryManager) {
+            MemoryManager memoryManager,
+            CachedAgentService cachedAgentService) {
         this.routingWorkflow = routingWorkflow;
         this.orchestratorWorkflow = orchestratorWorkflow;
         this.chatMemory = chatMemory;
         this.memoryManager = memoryManager;
+        this.cachedAgentService = cachedAgentService;
 
         this.agents = agentList.stream()
             .collect(Collectors.toMap(LegalAgent::getAgentType, agent -> agent));
@@ -52,6 +56,13 @@ public class AgentOrchestratorService {
     }
 
     public AgentResponse processRequest(String sessionId, String userInput) {
+        if (routingWorkflow.isComplexQuery(userInput)) {
+            return processRequestInternal(sessionId, userInput);
+        }
+        return cachedAgentService.getOrCompute(userInput, () -> processRequestInternal(sessionId, userInput));
+    }
+
+    private AgentResponse processRequestInternal(String sessionId, String userInput) {
         log.info("Processing request for session {}: {}", sessionId, truncate(userInput, 100));
 
         // Save user message to memory

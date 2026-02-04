@@ -1,5 +1,6 @@
 package com.advansys.legal_ai_assistant.model;
 
+import java.io.Serializable;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -8,7 +9,7 @@ import java.util.UUID;
  * Represents a chunk of a session document with its embedding vector.
  * Used for in-memory vector similarity search.
  */
-public class SessionDocumentChunk {
+public class SessionDocumentChunk implements Serializable {
 
     private String id;
     private String documentId;

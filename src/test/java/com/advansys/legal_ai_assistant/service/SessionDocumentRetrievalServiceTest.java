@@ -2,6 +2,7 @@ package com.advansys.legal_ai_assistant.service;
 
 import com.advansys.legal_ai_assistant.model.SessionDocument;
 import com.advansys.legal_ai_assistant.model.SessionDocumentChunk;
+import com.advansys.legal_ai_assistant.cache.CachedDocumentService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -22,6 +23,9 @@ class SessionDocumentRetrievalServiceTest {
     private SessionDocumentStore documentStore;
 
     @Mock
+    private CachedDocumentService cachedDocumentService;
+
+    @Mock
     private EmbeddingModel embeddingModel;
 
     private SessionDocumentRetrievalService retrievalService;
@@ -30,6 +34,7 @@ class SessionDocumentRetrievalServiceTest {
     void setUp() {
         retrievalService = new SessionDocumentRetrievalService(
             documentStore,
+            cachedDocumentService,
             embeddingModel,
             3,    // topK
             0.7   // similarityThreshold
@@ -53,7 +58,10 @@ class SessionDocumentRetrievalServiceTest {
             "Payment must be made via bank transfer.",
             new float[]{0.75f, 0.15f, 0.1f}); // Also similar to query
 
-        when(documentStore.getChunks(sessionId, null)).thenReturn(List.of(chunk1, chunk2, chunk3));
+        when(cachedDocumentService.getChunks(sessionId, null)).thenReturn(List.of(chunk1, chunk2, chunk3));
+        when(cachedDocumentService.getEmbedding(chunk1)).thenReturn(chunk1.getEmbedding());
+        when(cachedDocumentService.getEmbedding(chunk2)).thenReturn(chunk2.getEmbedding());
+        when(cachedDocumentService.getEmbedding(chunk3)).thenReturn(chunk3.getEmbedding());
         when(embeddingModel.embed(query)).thenReturn(new float[]{0.85f, 0.1f, 0.05f});
 
         // Act
@@ -72,7 +80,7 @@ class SessionDocumentRetrievalServiceTest {
         String sessionId = "empty-session";
         String query = "Any query";
 
-        when(documentStore.getChunks(sessionId, null)).thenReturn(List.of());
+        when(cachedDocumentService.getChunks(sessionId, null)).thenReturn(List.of());
 
         // Act
         String context = retrievalService.retrieveSessionContext(sessionId, query);
@@ -93,7 +101,8 @@ class SessionDocumentRetrievalServiceTest {
             "Completely unrelated content about cats.",
             new float[]{0.1f, 0.1f, 0.8f}); // Very different from query
 
-        when(documentStore.getChunks(sessionId, null)).thenReturn(List.of(chunk));
+        when(cachedDocumentService.getChunks(sessionId, null)).thenReturn(List.of(chunk));
+        when(cachedDocumentService.getEmbedding(chunk)).thenReturn(chunk.getEmbedding());
         when(embeddingModel.embed(query)).thenReturn(new float[]{0.8f, 0.1f, 0.1f});
 
         // Act
@@ -117,7 +126,12 @@ class SessionDocumentRetrievalServiceTest {
         SessionDocumentChunk chunk4 = createChunkWithEmbedding("doc-1", sessionId, 3, "Content 4", new float[]{0.76f, 0.14f, 0.1f});
         SessionDocumentChunk chunk5 = createChunkWithEmbedding("doc-1", sessionId, 4, "Content 5", new float[]{0.75f, 0.15f, 0.1f});
 
-        when(documentStore.getChunks(sessionId, null)).thenReturn(List.of(chunk1, chunk2, chunk3, chunk4, chunk5));
+        when(cachedDocumentService.getChunks(sessionId, null)).thenReturn(List.of(chunk1, chunk2, chunk3, chunk4, chunk5));
+        when(cachedDocumentService.getEmbedding(chunk1)).thenReturn(chunk1.getEmbedding());
+        when(cachedDocumentService.getEmbedding(chunk2)).thenReturn(chunk2.getEmbedding());
+        when(cachedDocumentService.getEmbedding(chunk3)).thenReturn(chunk3.getEmbedding());
+        when(cachedDocumentService.getEmbedding(chunk4)).thenReturn(chunk4.getEmbedding());
+        when(cachedDocumentService.getEmbedding(chunk5)).thenReturn(chunk5.getEmbedding());
         when(embeddingModel.embed(query)).thenReturn(queryEmbedding);
 
         // Act
@@ -143,7 +157,9 @@ class SessionDocumentRetrievalServiceTest {
         SessionDocumentChunk chunkWithoutEmbedding = new SessionDocumentChunk("doc-1", sessionId, 1, "Content without embedding");
         // No embedding set
 
-        when(documentStore.getChunks(sessionId, null)).thenReturn(List.of(chunkWithEmbedding, chunkWithoutEmbedding));
+        when(cachedDocumentService.getChunks(sessionId, null)).thenReturn(List.of(chunkWithEmbedding, chunkWithoutEmbedding));
+        when(cachedDocumentService.getEmbedding(chunkWithEmbedding)).thenReturn(chunkWithEmbedding.getEmbedding());
+        when(cachedDocumentService.getEmbedding(chunkWithoutEmbedding)).thenReturn(null);
         when(embeddingModel.embed(query)).thenReturn(new float[]{0.8f, 0.1f, 0.1f});
 
         // Act
@@ -184,7 +200,7 @@ class SessionDocumentRetrievalServiceTest {
         SessionDocumentChunk chunk = createChunkWithEmbedding("doc-1", sessionId, 0,
             "Some content", new float[]{0.8f, 0.1f, 0.1f});
 
-        when(documentStore.getChunks(sessionId, null)).thenReturn(List.of(chunk));
+        when(cachedDocumentService.getChunks(sessionId, null)).thenReturn(List.of(chunk));
         when(embeddingModel.embed(query)).thenThrow(new RuntimeException("Embedding service unavailable"));
 
         // Act
@@ -204,7 +220,8 @@ class SessionDocumentRetrievalServiceTest {
             "Important contract clause", new float[]{0.8f, 0.1f, 0.1f});
         chunk.addMetadata("file_name", "contract.pdf");
 
-        when(documentStore.getChunks(sessionId, null)).thenReturn(List.of(chunk));
+        when(cachedDocumentService.getChunks(sessionId, null)).thenReturn(List.of(chunk));
+        when(cachedDocumentService.getEmbedding(chunk)).thenReturn(chunk.getEmbedding());
         when(embeddingModel.embed(query)).thenReturn(new float[]{0.8f, 0.1f, 0.1f});
 
         // Act
@@ -220,7 +237,7 @@ class SessionDocumentRetrievalServiceTest {
         // Arrange
         String sessionId = "session-123";
         SessionDocument doc = new SessionDocument(sessionId, "test.pdf", "application/pdf", 1024);
-        when(documentStore.getDocuments(sessionId, null)).thenReturn(List.of(doc));
+        when(cachedDocumentService.getDocuments(sessionId, null)).thenReturn(List.of(doc));
 
         // Act
         List<SessionDocument> result = retrievalService.getSessionDocuments(sessionId);

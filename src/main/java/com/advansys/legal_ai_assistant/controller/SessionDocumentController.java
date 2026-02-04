@@ -1,5 +1,6 @@
 package com.advansys.legal_ai_assistant.controller;
 
+import com.advansys.legal_ai_assistant.cache.CacheInvalidationService;
 import com.advansys.legal_ai_assistant.dto.SessionDocumentInfo;
 import com.advansys.legal_ai_assistant.dto.SessionDocumentUploadResponse;
 import com.advansys.legal_ai_assistant.model.SessionDocument;
@@ -27,11 +28,14 @@ public class SessionDocumentController {
     private static final Logger log = LoggerFactory.getLogger(SessionDocumentController.class);
 
     private final SessionDocumentIngestionService ingestionService;
+    private final CacheInvalidationService cacheInvalidationService;
     private final AuthenticationHelper authenticationHelper;
 
     public SessionDocumentController(SessionDocumentIngestionService ingestionService,
+                                     CacheInvalidationService cacheInvalidationService,
                                      AuthenticationHelper authenticationHelper) {
         this.ingestionService = ingestionService;
+        this.cacheInvalidationService = cacheInvalidationService;
         this.authenticationHelper = authenticationHelper;
     }
 
@@ -166,6 +170,7 @@ public class SessionDocumentController {
 
         try {
             ingestionService.deleteDocument(userSessionId, user.getId().toString(), documentId);
+            cacheInvalidationService.invalidateDocumentCaches(documentId);
             long duration = System.currentTimeMillis() - startTime;
             log.info("Document deleted successfully in {}ms", duration);
             log.info("########## DELETE DOCUMENT COMPLETE ##########");

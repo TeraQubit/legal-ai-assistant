@@ -2,8 +2,8 @@ package com.advansys.legal_ai_assistant.controller;
 
 import com.advansys.legal_ai_assistant.analysis.model.AnalysisJob;
 import com.advansys.legal_ai_assistant.analysis.model.ComparisonJob;
-import com.advansys.legal_ai_assistant.analysis.service.ContractAnalysisJobService;
 import com.advansys.legal_ai_assistant.analysis.service.ContractComparisonService;
+import com.advansys.legal_ai_assistant.cache.CachedAnalysisService;
 import com.advansys.legal_ai_assistant.model.User;
 import com.advansys.legal_ai_assistant.security.JwtAuthenticationFilter;
 import com.advansys.legal_ai_assistant.service.SessionDocumentStore;
@@ -36,7 +36,7 @@ class ContractAnalysisControllerTest {
     private MockMvc mockMvc;
 
     @MockBean
-    private ContractAnalysisJobService analysisJobService;
+    private CachedAnalysisService cachedAnalysisService;
 
     @MockBean
     private ContractComparisonService comparisonService;
@@ -57,7 +57,7 @@ class ContractAnalysisControllerTest {
         when(authenticationHelper.requireCurrentUser()).thenReturn(user);
 
         AnalysisJob job = new AnalysisJob("session-1", "doc-1", user.getId().toString());
-        when(analysisJobService.submitAnalysis(anyString(), anyString(), anyString())).thenReturn(job);
+        when(cachedAnalysisService.submitAnalysis(anyString(), anyString(), anyString())).thenReturn(job);
 
         mockMvc.perform(post("/api/contracts/{documentId}/analyze", "doc-1").with(csrf()))
             .andExpect(status().isAccepted())
@@ -89,7 +89,7 @@ class ContractAnalysisControllerTest {
         User user = new User();
         user.setId(UUID.randomUUID());
         when(authenticationHelper.requireCurrentUser()).thenReturn(user);
-        when(analysisJobService.getJob(anyString(), anyString(), Mockito.any())).thenReturn(null);
+        when(cachedAnalysisService.getJob(anyString(), anyString(), Mockito.any())).thenReturn(null);
 
         mockMvc.perform(get("/api/contracts/analysis/{jobId}/status", UUID.randomUUID()))
             .andExpect(status().isNotFound());

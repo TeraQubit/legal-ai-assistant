@@ -1,5 +1,6 @@
 package com.advansys.legal_ai_assistant.integration;
 
+import com.advansys.legal_ai_assistant.TestcontainersConfiguration;
 import com.advansys.legal_ai_assistant.model.ProcessingStatus;
 import com.advansys.legal_ai_assistant.model.SessionDocument;
 import com.advansys.legal_ai_assistant.model.User;
@@ -15,6 +16,7 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -39,6 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Tests the full flow: upload → process → retrieve → context injection.
  */
 @SpringBootTest
+@Import(TestcontainersConfiguration.class)
 @AutoConfigureMockMvc
 @WithMockUser(username = "admin")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)

@@ -13,7 +13,7 @@ import com.advansys.legal_ai_assistant.dto.ComparisonRequest;
 import com.advansys.legal_ai_assistant.dto.ComparisonStatusResponse;
 import com.advansys.legal_ai_assistant.model.SessionDocument;
 import com.advansys.legal_ai_assistant.service.SessionDocumentStore;
-import com.advansys.legal_ai_assistant.analysis.service.ContractAnalysisJobService;
+import com.advansys.legal_ai_assistant.cache.CachedAnalysisService;
 import com.advansys.legal_ai_assistant.analysis.service.ContractComparisonService;
 import com.advansys.legal_ai_assistant.util.AuthenticationHelper;
 import com.advansys.legal_ai_assistant.util.SessionIdUtils;
@@ -36,17 +36,17 @@ public class ContractAnalysisController {
 
     private static final Logger log = LoggerFactory.getLogger(ContractAnalysisController.class);
 
-    private final ContractAnalysisJobService analysisJobService;
+    private final CachedAnalysisService cachedAnalysisService;
     private final ContractComparisonService comparisonService;
     private final SessionDocumentStore documentStore;
     private final AuthenticationHelper authenticationHelper;
 
-    public ContractAnalysisController(
-            ContractAnalysisJobService analysisJobService,
+        public ContractAnalysisController(
+            CachedAnalysisService cachedAnalysisService,
             ContractComparisonService comparisonService,
             SessionDocumentStore documentStore,
             AuthenticationHelper authenticationHelper) {
-        this.analysisJobService = analysisJobService;
+        this.cachedAnalysisService = cachedAnalysisService;
         this.comparisonService = comparisonService;
         this.documentStore = documentStore;
         this.authenticationHelper = authenticationHelper;
@@ -61,7 +61,7 @@ public class ContractAnalysisController {
 
         log.info("Starting analysis for document '{}'", documentId);
 
-        AnalysisJob job = analysisJobService.submitAnalysis(sessionId, documentId, user.getId().toString());
+        AnalysisJob job = cachedAnalysisService.submitAnalysis(sessionId, documentId, user.getId().toString());
         AnalysisJobResponse response = new AnalysisJobResponse(
             job.getId(),
             job.getStatus(),
@@ -80,7 +80,7 @@ public class ContractAnalysisController {
         var user = authenticationHelper.requireCurrentUser();
         String sessionId = SessionIdUtils.buildUserSessionId(user.getId(), session.getId());
 
-        AnalysisJob job = analysisJobService.getJob(sessionId, user.getId().toString(), jobId);
+        AnalysisJob job = cachedAnalysisService.getJob(sessionId, user.getId().toString(), jobId);
         if (job == null) {
             return ResponseEntity.notFound().build();
         }
@@ -108,7 +108,7 @@ public class ContractAnalysisController {
         var user = authenticationHelper.requireCurrentUser();
         String sessionId = SessionIdUtils.buildUserSessionId(user.getId(), session.getId());
 
-        AnalysisJob job = analysisJobService.getJob(sessionId, user.getId().toString(), jobId);
+        AnalysisJob job = cachedAnalysisService.getJob(sessionId, user.getId().toString(), jobId);
         if (job == null) {
             return ResponseEntity.notFound().build();
         }
@@ -130,7 +130,7 @@ public class ContractAnalysisController {
         var user = authenticationHelper.requireCurrentUser();
         String sessionId = SessionIdUtils.buildUserSessionId(user.getId(), session.getId());
 
-        List<AnalysisJobSummary> summaries = analysisJobService.getJobs(sessionId, user.getId().toString()).stream()
+        List<AnalysisJobSummary> summaries = cachedAnalysisService.getJobs(sessionId, user.getId().toString()).stream()
             .map(job -> new AnalysisJobSummary(
                 job.getId(),
                 job.getStatus(),

@@ -1,5 +1,6 @@
 package com.advansys.legal_ai_assistant.service;
 
+import com.advansys.legal_ai_assistant.cache.CachedDocumentService;
 import com.advansys.legal_ai_assistant.model.SessionDocument;
 import com.advansys.legal_ai_assistant.model.SessionDocumentChunk;
 import org.slf4j.Logger;
@@ -22,16 +23,19 @@ public class SessionDocumentRetrievalService {
     private static final Logger log = LoggerFactory.getLogger(SessionDocumentRetrievalService.class);
 
     private final SessionDocumentStore documentStore;
+    private final CachedDocumentService cachedDocumentService;
     private final EmbeddingModel embeddingModel;
     private final int topK;
     private final double similarityThreshold;
 
     public SessionDocumentRetrievalService(
             SessionDocumentStore documentStore,
+            CachedDocumentService cachedDocumentService,
             EmbeddingModel embeddingModel,
             @Value("${rag.retrieval.top-k:5}") int topK,
             @Value("${rag.retrieval.similarity-threshold:0.7}") double similarityThreshold) {
         this.documentStore = documentStore;
+        this.cachedDocumentService = cachedDocumentService;
         this.embeddingModel = embeddingModel;
         this.topK = topK;
         this.similarityThreshold = similarityThreshold;
@@ -52,7 +56,7 @@ public class SessionDocumentRetrievalService {
      * Retrieves relevant context from session documents for the given query with user filtering.
      */
     public String retrieveSessionContext(String sessionId, String userId, String query) {
-        List<SessionDocumentChunk> chunks = documentStore.getChunks(sessionId, userId);
+        List<SessionDocumentChunk> chunks = cachedDocumentService.getChunks(sessionId, userId);
 
         if (chunks.isEmpty()) {
             log.debug("No session documents for session '{}'", sessionId);
@@ -70,8 +74,9 @@ public class SessionDocumentRetrievalService {
 
         // Find similar chunks
         List<ScoredChunk> scoredChunks = chunks.stream()
-            .filter(SessionDocumentChunk::hasEmbedding)
-            .map(chunk -> new ScoredChunk(chunk, cosineSimilarity(queryEmbedding, chunk.getEmbedding())))
+            .map(chunk -> new ChunkEmbedding(chunk, cachedDocumentService.getEmbedding(chunk)))
+            .filter(sc -> sc.embedding() != null && sc.embedding().length > 0)
+            .map(sc -> new ScoredChunk(sc.chunk(), cosineSimilarity(queryEmbedding, sc.embedding())))
             .filter(sc -> sc.score >= similarityThreshold)
             .sorted(Comparator.comparingDouble(ScoredChunk::score).reversed())
             .limit(topK)
@@ -158,7 +163,7 @@ public class SessionDocumentRetrievalService {
     }
 
     public List<SessionDocument> getSessionDocuments(String sessionId, String userId) {
-        return documentStore.getDocuments(sessionId, userId);
+        return cachedDocumentService.getDocuments(sessionId, userId);
     }
 
     /**
@@ -180,4 +185,6 @@ public class SessionDocumentRetrievalService {
      * Helper record for scoring chunks.
      */
     private record ScoredChunk(SessionDocumentChunk chunk, double score) {}
+
+    private record ChunkEmbedding(SessionDocumentChunk chunk, float[] embedding) {}
 }

@@ -61,10 +61,11 @@ public class InsightGenerationEngine {
         List<Finding> findings = new ArrayList<>();
         if (riskAssessment != null && riskAssessment.overallSeverity() != null) {
             RiskSeverity severity = riskAssessment.overallSeverity();
+            Priority priority = mapPriority(severity);
             findings.add(new Finding(
                 "Overall risk",
                 summary,
-                severity,
+                priority,
                 List.of()
             ));
         }
@@ -127,6 +128,17 @@ public class InsightGenerationEngine {
             + "contract’s strengths and risks to support informed legal and business decisions.");
 
         return summary.toString();
+    }
+
+    private Priority mapPriority(RiskSeverity severity) {
+        if (severity == null) {
+            return Priority.MEDIUM;
+        }
+        return switch (severity) {
+            case CRITICAL, HIGH -> Priority.HIGH;
+            case MEDIUM -> Priority.MEDIUM;
+            case LOW -> Priority.LOW;
+        };
     }
 
     private java.util.Map<String, List<String>> extractPartyObligations(List<Clause> clauses, ContractMetadata metadata) {

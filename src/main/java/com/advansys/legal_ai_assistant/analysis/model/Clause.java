@@ -1,5 +1,6 @@
 package com.advansys.legal_ai_assistant.analysis.model;
 
+import java.io.Serializable;
 import java.util.List;
 import java.util.UUID;
 
@@ -15,5 +16,5 @@ public record Clause(
     Integer pageNumber,
     ConfidenceLevel confidence,
     List<Clause> subClauses
-) {
+) implements Serializable {
 }

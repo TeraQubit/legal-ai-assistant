@@ -1,5 +1,6 @@
 package com.advansys.legal_ai_assistant.analysis.model;
 
+import java.io.Serializable;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -11,5 +12,5 @@ public record ContractMetadata(
     LocalDate effectiveDate,
     LocalDate expirationDate,
     List<MonetaryValue> monetaryValues
-) {
+) implements Serializable {
 }

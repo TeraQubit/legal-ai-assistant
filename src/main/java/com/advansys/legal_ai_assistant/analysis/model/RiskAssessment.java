@@ -1,5 +1,6 @@
 package com.advansys.legal_ai_assistant.analysis.model;
 
+import java.io.Serializable;
 import java.util.List;
 
 /**
@@ -12,5 +13,5 @@ public record RiskAssessment(
     List<RiskItem> items,
     List<String> missingProtections,
     String summary
-) {
+) implements Serializable {
 }

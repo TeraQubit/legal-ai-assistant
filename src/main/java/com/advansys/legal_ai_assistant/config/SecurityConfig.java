@@ -75,8 +75,13 @@ public class SecurityConfig {
                 ).permitAll()
                 .requestMatchers(new AntPathRequestMatcher("/api/auth/status", "GET")).permitAll()
                 .requestMatchers(new AntPathRequestMatcher("/api/auth/token", "POST")).permitAll()
+                .requestMatchers(new AntPathRequestMatcher("/api/admin/**")).hasRole("ADMIN")
                 .requestMatchers(new AntPathRequestMatcher("/actuator/health", "GET")).permitAll()
                 .requestMatchers(new AntPathRequestMatcher("/actuator/info", "GET")).permitAll()
+                .requestMatchers(new AntPathRequestMatcher("/actuator/metrics", "GET")).permitAll()
+                .requestMatchers(new AntPathRequestMatcher("/actuator/metrics/**", "GET")).permitAll()
+                .requestMatchers(new AntPathRequestMatcher("/actuator/caches", "GET")).permitAll()
+                .requestMatchers(new AntPathRequestMatcher("/actuator", "GET")).permitAll()
                 .anyRequest().authenticated()
             )
             .formLogin(form -> form
