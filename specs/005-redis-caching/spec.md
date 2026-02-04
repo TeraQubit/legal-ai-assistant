@@ -128,34 +128,32 @@ System administrators need visibility into cache performance metrics (hit rate, 
 ### Measurable Outcomes
 
 - **SC-001**: Response time for repeated identical queries improves from 2-5 seconds to under 100 milliseconds (>95% improvement)
-- **SC-002**: LLM API call volume decreases by at least 40% for applications with repeated query patterns
-- **SC-003**: Database query load decreases by at least 50% for document and contract analysis retrieval operations
-- **SC-004**: System maintains 99.9% availability even when Redis experiences temporary outages (graceful degradation)
-- **SC-005**: Cache hit rate exceeds 60% for chat queries and 80% for contract analysis results during normal operation
+- **SC-002**: External AI service call volume decreases by at least 40% for applications with repeated query patterns
+- **SC-003**: Data retrieval time decreases by at least 50% for frequently accessed documents and analysis results
+- **SC-004**: System maintains 99.9% availability even when caching service experiences temporary outages (graceful degradation)
+- **SC-005**: At least 60% of repeated chat queries and 80% of repeated analysis requests are served instantly without reprocessing
 - **SC-006**: User sessions persist seamlessly across application instance restarts and load balancer routing with 100% reliability
-- **SC-007**: Peak concurrent user capacity increases by at least 50% without adding application instances (due to reduced database load)
-- **SC-008**: Cache memory usage remains under configured limits (2GB development, 8GB production) with automatic eviction of least-recently-used entries
-- **SC-009**: Cache metrics are exposed and queryable via health endpoints with under 10ms response time
-- **SC-010**: Zero user-visible errors occur during Redis outages or cache failures (transparent fallback to database)
+- **SC-007**: System supports at least 50% more concurrent users without adding application instances
+- **SC-008**: Administrators can view cache performance statistics (utilization, efficiency) through standard monitoring interfaces
+- **SC-009**: Zero user-visible errors occur during caching service outages or failures (transparent fallback to direct data access)
 
 ## Assumptions
 
-1. **Infrastructure Availability**: Redis will be deployed as a separate service (Docker container for development, managed service or cluster for production)
-2. **TTL Strategy**: Different cache types will have different expiration policies - session data (30 minutes), query results (24 hours), analysis results (7 days), embeddings (30 days)
-3. **Memory Sizing**: Development environments will allocate 2GB Redis memory, staging 4GB, production 8GB+
-4. **Eviction Policy**: LRU (Least Recently Used) eviction policy will be used when memory limits are reached
-5. **Serialization Format**: JSON serialization for human-readable caching, with option for binary formats (MessagePack/Protobuf) for performance-critical paths
-6. **Session Management**: Spring Session will be used for transparent Redis-backed session management
-7. **Cache Warming**: No pre-warming required initially - cache builds organically from live traffic
-8. **Monitoring**: Micrometer metrics will be used for cache statistics integration with existing monitoring infrastructure
+1. **Infrastructure Availability**: A distributed caching service will be deployed as a separate component (containerized for development, managed service for production)
+2. **Data Expiration Strategy**: Different data types will have different expiration policies - session data (30 minutes), query results (24 hours), analysis results (7 days), document embeddings (30 days)
+3. **Capacity Planning**: Development environments will have limited cache capacity, production will have significantly higher capacity to handle expected load
+4. **Eviction Strategy**: When cache capacity is reached, least recently accessed items will be automatically removed
+5. **Data Format**: Cached data will be stored in a format that balances readability and performance based on access patterns
+6. **Session Management**: User sessions will be stored in the distributed cache to enable multi-instance deployments
+7. **Cache Population**: Cache will build organically from live traffic without pre-warming requirements
+8. **Observability**: Cache statistics will integrate with existing application monitoring infrastructure
 
 ## Dependencies
 
-- **Spring Boot Dependencies**: spring-boot-starter-data-redis, spring-boot-starter-cache, spring-session-data-redis
-- **Redis Client**: Lettuce (default Spring Boot client) for connection pooling and cluster support
-- **Infrastructure**: Redis 7.x or higher (development: Docker container, production: managed service like AWS ElastiCache, Azure Cache for Redis, or self-hosted cluster)
-- **Environment Variables**: REDIS_HOST, REDIS_PORT, REDIS_PASSWORD, REDIS_DATABASE, REDIS_TIMEOUT, REDIS_MAX_CONNECTIONS
-- **Configuration Management**: Kubernetes ConfigMaps and Secrets must be updated to include Redis connection parameters
+- **External Caching Service**: A distributed caching service capable of handling session storage and data caching across multiple application instances
+- **Infrastructure Requirements**: Separate caching service deployment for each environment (development, staging, production)
+- **Configuration Requirements**: Connection parameters for the caching service must be externalized and manageable per environment
+- **Deployment Coordination**: Container orchestration configuration must include caching service connectivity parameters
 
 ## Out of Scope
 
