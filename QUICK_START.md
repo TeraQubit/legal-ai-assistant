@@ -1,5 +1,7 @@
 # Quick Start - 5 Minutes to Running
 
+**Need more details?** See the [complete setup guide](./docs/getting-started/local-setup.md) or [troubleshooting guide](./docs/troubleshooting.md) for common issues.
+
 ## For Impatient Developers
 
 ### 1. Prerequisites (1 min)
@@ -41,6 +43,14 @@ open http://localhost:8080
 
 **That's it!** The app is running.
 
+### Monitoring (Optional)
+
+Open the monitoring stack:
+
+- Grafana: http://localhost:3000 (admin / ${GRAFANA_ADMIN_PASSWORD:-admin})
+- Prometheus: http://localhost:9090
+- Loki: http://localhost:3100 (internal)
+
 ---
 
 ## Common Commands
@@ -76,6 +86,14 @@ docker-compose exec postgres psql -U legal_ai -d legal_ai_db
 ```bash
 docker-compose exec redis redis-cli
 ```
+
+---
+
+## Need Help?
+
+- **Setup Issues**: [Troubleshooting Guide](./docs/troubleshooting.md#setup-issues) — Port conflicts, connection failures, API keys
+- **Detailed Setup**: [Local Setup Guide](./docs/getting-started/local-setup.md) — Step-by-step instructions with verification
+- **Prerequisites**: [Prerequisites Guide](./docs/getting-started/prerequisites.md) — Tool requirements and installation
 
 ---
 

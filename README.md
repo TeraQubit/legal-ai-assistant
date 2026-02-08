@@ -2,6 +2,21 @@
 
 A sophisticated multi-agent LLM orchestration system built with Spring Boot and Spring AI, providing specialized legal assistance through domain-specific AI agents.
 
+## 📚 Documentation
+
+**Complete documentation is available in the [docs/](./docs/) directory:**
+
+- **[Getting Started](./docs/getting-started/local-setup.md)** — Full setup guide with prerequisites, Docker Compose, and verification
+- **[Architecture](./docs/architecture/overview.md)** — System design, multi-agent orchestration, RAG pipeline, caching, security
+- **[API Reference](./docs/api/reference.md)** — All 35 endpoints with curl examples
+- **[Configuration](./docs/configuration/reference.md)** — Complete property reference (80+ settings)
+- **[Monitoring](./docs/monitoring/overview.md)** — Prometheus, Grafana, Loki setup and queries
+- **[Troubleshooting](./docs/troubleshooting.md)** — Solutions to 17+ common issues
+
+**Quick Links**: [Prerequisites](./docs/getting-started/prerequisites.md) | [Minimal Setup](./docs/getting-started/minimal-setup.md) | [Authentication](./docs/api/authentication.md) | [Custom Metrics](./docs/monitoring/custom-metrics.md)
+
+---
+
 ## Features
 
 ### Legal Intelligence
@@ -108,6 +123,19 @@ docker-compose up -d postgres
 Open your browser and navigate to: http://localhost:8080
 
 **Default credentials**: Set up users via database or use the authentication API.
+
+## Monitoring & Observability
+
+Docker Compose includes a full monitoring stack (Prometheus, Grafana, Loki, Promtail).
+
+**Access URLs**:
+- Grafana: http://localhost:3000 (admin / ${GRAFANA_ADMIN_PASSWORD:-admin})
+- Prometheus: http://localhost:9090
+- Loki: http://localhost:3100 (internal)
+
+**Dashboards**:
+- Operations: Cache Overview, System Overview, Log Overview
+- Data Science: Application Overview, LLM Metrics
 
 ## Project Structure
 

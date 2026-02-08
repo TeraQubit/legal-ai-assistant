@@ -15,6 +15,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -37,25 +38,43 @@ public class CachedAnalysisService {
     }
 
     public AnalysisJob submitAnalysis(String sessionId, String documentId, String userId) {
-        String cacheKey = buildCacheKey(documentId, DEFAULT_ANALYSIS_TYPE);
-        Optional<AnalysisCacheEntry> cached = cacheService.get(CacheNames.ANALYSIS, cacheKey, AnalysisCacheEntry.class);
-        if (cached.isPresent() && cached.get().result() != null) {
-            log.debug("Cache hit for analysis {}", cacheKey);
-            return createCachedJob(sessionId, documentId, userId, cached.get());
+        boolean clearCorrelationId = ensureCorrelationId();
+        applyMdcContext(sessionId, userId);
+        try {
+            String cacheKey = buildCacheKey(documentId, DEFAULT_ANALYSIS_TYPE);
+            Optional<AnalysisCacheEntry> cached = cacheService.get(CacheNames.ANALYSIS, cacheKey, AnalysisCacheEntry.class);
+            if (cached.isPresent() && cached.get().result() != null) {
+                log.debug("Cache hit for analysis {}", cacheKey);
+                return createCachedJob(sessionId, documentId, userId, cached.get());
+            }
+            return analysisJobService.submitAnalysis(sessionId, documentId, userId);
+        } finally {
+            clearMdcContext(clearCorrelationId);
         }
-        return analysisJobService.submitAnalysis(sessionId, documentId, userId);
     }
 
     public AnalysisJob getJob(String sessionId, String userId, UUID jobId) {
-        AnalysisJob job = analysisJobService.getJob(sessionId, userId, jobId);
-        cacheIfCompleted(job);
-        return job;
+        boolean clearCorrelationId = ensureCorrelationId();
+        applyMdcContext(sessionId, userId);
+        try {
+            AnalysisJob job = analysisJobService.getJob(sessionId, userId, jobId);
+            cacheIfCompleted(job);
+            return job;
+        } finally {
+            clearMdcContext(clearCorrelationId);
+        }
     }
 
     public List<AnalysisJob> getJobs(String sessionId, String userId) {
-        List<AnalysisJob> jobs = analysisJobService.getJobs(sessionId, userId);
-        jobs.forEach(this::cacheIfCompleted);
-        return jobs;
+        boolean clearCorrelationId = ensureCorrelationId();
+        applyMdcContext(sessionId, userId);
+        try {
+            List<AnalysisJob> jobs = analysisJobService.getJobs(sessionId, userId);
+            jobs.forEach(this::cacheIfCompleted);
+            return jobs;
+        } finally {
+            clearMdcContext(clearCorrelationId);
+        }
     }
 
     private AnalysisJob createCachedJob(String sessionId, String documentId, String userId, AnalysisCacheEntry entry) {
@@ -102,5 +121,30 @@ public class CachedAnalysisService {
             return 0L;
         }
         return Math.max(0L, end.toEpochMilli() - start.toEpochMilli());
+    }
+
+    private boolean ensureCorrelationId() {
+        if (MDC.get("correlationId") == null) {
+            MDC.put("correlationId", UUID.randomUUID().toString());
+            return true;
+        }
+        return false;
+    }
+
+    private void applyMdcContext(String sessionId, String userId) {
+        if (userId != null) {
+            MDC.put("userId", userId);
+        }
+        if (sessionId != null) {
+            MDC.put("sessionId", sessionId);
+        }
+    }
+
+    private void clearMdcContext(boolean clearCorrelationId) {
+        MDC.remove("userId");
+        MDC.remove("sessionId");
+        if (clearCorrelationId) {
+            MDC.remove("correlationId");
+        }
     }
 }

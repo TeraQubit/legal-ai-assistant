@@ -1,0 +1,12 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: loki
+spec:
+  volumeClaimTemplates:
+    - metadata:
+        name: loki-data
+      spec:
+        resources:
+          requests:
+            storage: 10Gi

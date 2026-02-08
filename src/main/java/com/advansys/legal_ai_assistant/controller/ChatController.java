@@ -3,9 +3,11 @@ package com.advansys.legal_ai_assistant.controller;
 import com.advansys.legal_ai_assistant.cache.CachedChatService;
 import com.advansys.legal_ai_assistant.dto.ChatRequest;
 import com.advansys.legal_ai_assistant.dto.ChatResponse;
+import com.advansys.legal_ai_assistant.metrics.QueryMetricsService;
 import com.advansys.legal_ai_assistant.service.AgentOrchestratorService;
 import com.advansys.legal_ai_assistant.util.AuthenticationHelper;
 import com.advansys.legal_ai_assistant.util.SessionIdUtils;
+import java.time.Duration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
@@ -22,13 +24,16 @@ public class ChatController {
     private final AgentOrchestratorService orchestratorService;
     private final CachedChatService cachedChatService;
     private final AuthenticationHelper authenticationHelper;
+    private final QueryMetricsService queryMetricsService;
 
     public ChatController(AgentOrchestratorService orchestratorService,
                           CachedChatService cachedChatService,
-                          AuthenticationHelper authenticationHelper) {
+                          AuthenticationHelper authenticationHelper,
+                          QueryMetricsService queryMetricsService) {
         this.orchestratorService = orchestratorService;
         this.cachedChatService = cachedChatService;
         this.authenticationHelper = authenticationHelper;
+        this.queryMetricsService = queryMetricsService;
     }
 
     @GetMapping("/")
@@ -41,6 +46,8 @@ public class ChatController {
     public Flux<String> streamChat(@RequestBody ChatRequest request) {
         var user = authenticationHelper.requireCurrentUser();
         String userSessionId = SessionIdUtils.buildUserSessionId(user.getId(), request.sessionId());
+        queryMetricsService.recordQuery("chat");
+        long startNanos = System.nanoTime();
         log.info("[CONTROLLER] ===== STREAM CHAT REQUEST START =====");
         log.info("[CONTROLLER] User: {}, Session: {}, Message: {}", user.getId(), userSessionId, request.message());
 
@@ -68,6 +75,10 @@ public class ChatController {
                 log.error("[CONTROLLER] Error type: {}", error.getClass().getName());
                 log.error("[CONTROLLER] Error message: {}", error.getMessage());
                 log.error("[CONTROLLER] Full error: ", error);
+            })
+            .doFinally(signal -> {
+                Duration duration = Duration.ofNanos(System.nanoTime() - startNanos);
+                queryMetricsService.recordQueryDuration("chat", false, duration);
             })
             .concatWith(Flux.just("[DONE]"))
             .onErrorResume(error -> {

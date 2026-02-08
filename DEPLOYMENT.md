@@ -33,6 +33,8 @@ The application will be available at `http://localhost:8080`.
 
 ## Environment Variables
 
+**Quick reference** — See [Configuration Reference](./docs/configuration/reference.md) for complete list of 80+ properties.
+
 | Variable | Description | Default | Required |
 |----------|-------------|---------|----------|
 | `JWT_SECRET` | Secret key for JWT signing (min 32 chars) | dev-secret-* | Yes (production) |
@@ -74,6 +76,18 @@ docker-compose logs -f app
 # Stop services
 docker-compose down
 ```
+
+#### Monitoring Stack (Docker Compose)
+
+The monitoring stack is included in docker-compose:
+
+- Prometheus: http://localhost:9090
+- Grafana: http://localhost:3000 (admin / ${GRAFANA_ADMIN_PASSWORD:-admin})
+- Loki: http://localhost:3100 (internal)
+
+Dashboards are auto-provisioned under Operations and Data Science folders.
+
+**See [Monitoring Overview](./docs/monitoring/overview.md)** for complete monitoring setup, dashboard descriptions, and query examples.
 
 ### Option 2: Single VM Deployment
 
@@ -156,6 +170,16 @@ docker push <account-id>.dkr.ecr.us-east-1.amazonaws.com/legal-ai-app:latest
    - Attach Application Load Balancer
 
 ### Option 4: Kubernetes Deployment
+
+#### Monitoring Stack (Kubernetes)
+
+The base kustomization includes Prometheus, Grafana, Loki, and Promtail. Deploy with:
+
+```bash
+kubectl apply -k k8s/overlays/local
+```
+
+Local Grafana is exposed via NodePort (30030). Production overlays set Grafana to LoadBalancer.
 
 #### Kubernetes Manifests
 

@@ -1,0 +1,100 @@
+{
+  "uid": "log-overview",
+  "title": "Log Overview",
+  "tags": ["logs", "loki", "operations"],
+  "timezone": "browser",
+  "schemaVersion": 38,
+  "version": 1,
+  "refresh": "15s",
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "component",
+        "type": "query",
+        "datasource": "Loki",
+        "refresh": 2,
+        "query": "label_values({app=\"legal-ai-assistant\"}, logger_name)",
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*"
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "logs",
+      "title": "Recent Logs",
+      "datasource": "Loki",
+      "targets": [
+        {
+          "expr": "{app=\"legal-ai-assistant\", logger_name=~\"$component\"}",
+          "legendFormat": ""
+        }
+      ],
+      "gridPos": { "h": 12, "w": 24, "x": 0, "y": 0 }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Error Rate Over Time (errors/min)",
+      "datasource": "Loki",
+      "targets": [
+        {
+          "expr": "sum(rate({app=\"legal-ai-assistant\", level=\"ERROR\"}[1m])) * 60",
+          "legendFormat": "errors/min"
+        }
+      ],
+      "alert": {
+        "name": "Log Error Rate Spike",
+        "frequency": "1m",
+        "conditions": [
+          {
+            "type": "query",
+            "query": { "params": ["A", "5m", "now"] },
+            "reducer": { "type": "avg" },
+            "evaluator": { "type": "gt", "params": [10] },
+            "operator": { "type": "and" }
+          }
+        ],
+        "for": "5m",
+        "noDataState": "no_data",
+        "execErrState": "alerting"
+      },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 12 }
+    },
+    {
+      "id": 3,
+      "type": "barchart",
+      "title": "Log Volume by Level",
+      "datasource": "Loki",
+      "targets": [
+        {
+          "expr": "sum by (level) (rate({app=\"legal-ai-assistant\"}[5m]))",
+          "legendFormat": "{{level}}"
+        }
+      ],
+      "options": {
+        "stacking": "normal"
+      },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 12 }
+    }
+  ],
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": "-- Grafana --",
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  }
+}

@@ -1,0 +1,780 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-config
+  labels:
+    app: grafana
+data:
+  datasources.yml: |-
+    apiVersion: 1
+
+    datasources:
+      - name: Prometheus
+        type: prometheus
+        access: proxy
+        url: http://prometheus:9090
+        isDefault: true
+        editable: false
+
+      - name: Loki
+        type: loki
+        access: proxy
+        url: http://loki:3100
+        editable: false
+
+  dashboards.yml: |-
+    apiVersion: 1
+
+    providers:
+      - name: "dashboards"
+        orgId: 1
+        folder: ""
+        type: file
+        disableDeletion: false
+        editable: true
+        options:
+          path: /var/lib/grafana/dashboards
+          foldersFromFilesStructure: true
+
+  operations/cache-overview.json: |-
+    {
+      "uid": "cache-overview",
+      "title": "Cache Overview",
+      "tags": ["cache", "redis", "operations"],
+      "timezone": "browser",
+      "schemaVersion": 38,
+      "version": 1,
+      "refresh": "15s",
+      "time": {
+        "from": "now-15m",
+        "to": "now"
+      },
+      "panels": [
+        {
+          "id": 1,
+          "type": "timeseries",
+          "title": "Cache Hit Rate (%)",
+          "datasource": "Prometheus",
+          "targets": [
+            {
+              "expr": "(sum(rate(cache_gets_total{result=\"hit\"}[5m])) / sum(rate(cache_gets_total[5m]))) * 100",
+              "legendFormat": "hit rate"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "min": 0,
+              "max": 100
+            }
+          },
+          "alert": {
+            "name": "Cache Hit Rate Low",
+            "frequency": "1m",
+            "conditions": [
+              {
+                "type": "query",
+                "query": { "params": ["A", "5m", "now"] },
+                "reducer": { "type": "avg" },
+                "evaluator": { "type": "lt", "params": [50] },
+                "operator": { "type": "and" }
+              }
+            ],
+            "for": "5m",
+            "noDataState": "no_data",
+            "execErrState": "alerting"
+          },
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 }
+        },
+        {
+          "id": 2,
+          "type": "barchart",
+          "title": "Cache Hits vs Misses",
+          "datasource": "Prometheus",
+          "targets": [
+            {
+              "expr": "sum by (result) (rate(cache_gets_total[5m]))",
+              "legendFormat": "{{result}}"
+            }
+          ],
+          "options": {
+            "stacking": "normal"
+          },
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 }
+        },
+        {
+          "id": 3,
+          "type": "gauge",
+          "title": "Redis Memory Usage",
+          "datasource": "Prometheus",
+          "targets": [
+            {
+              "expr": "redis_memory_used_bytes / redis_memory_max_bytes * 100",
+              "legendFormat": "memory usage"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "min": 0,
+              "max": 100
+            }
+          },
+          "gridPos": { "h": 6, "w": 8, "x": 0, "y": 8 }
+        },
+        {
+          "id": 4,
+          "type": "stat",
+          "title": "Cache Entry Count (per namespace)",
+          "datasource": "Prometheus",
+          "targets": [
+            {
+              "expr": "cache_size",
+              "legendFormat": "{{cache}}"
+            }
+          ],
+          "options": {
+            "reduceOptions": { "calcs": ["lastNotNull"], "fields": "" },
+            "orientation": "auto",
+            "textMode": "auto"
+          },
+          "gridPos": { "h": 6, "w": 8, "x": 8, "y": 8 }
+        },
+        {
+          "id": 5,
+          "type": "timeseries",
+          "title": "Eviction Rate",
+          "datasource": "Prometheus",
+          "targets": [
+            {
+              "expr": "sum by (cache) (rate(cache_evictions_total[5m]))",
+              "legendFormat": "{{cache}}"
+            }
+          ],
+          "gridPos": { "h": 6, "w": 8, "x": 16, "y": 8 }
+        },
+        {
+          "id": 6,
+          "type": "stat",
+          "title": "Redis Connection Pool",
+          "datasource": "Prometheus",
+          "targets": [
+            {
+              "expr": "redis_connected_clients",
+              "legendFormat": "connected clients"
+            }
+          ],
+          "gridPos": { "h": 6, "w": 8, "x": 0, "y": 14 },
+          "alert": {
+            "name": "Redis Down",
+            "frequency": "1m",
+            "conditions": [
+              {
+                "type": "query",
+                "query": { "params": ["A", "1m", "now"] },
+                "reducer": { "type": "last" },
+                "evaluator": { "type": "lt", "params": [1] },
+                "operator": { "type": "and" }
+              }
+            ],
+            "for": "1m",
+            "noDataState": "alerting",
+            "execErrState": "alerting"
+          }
+        }
+      ],
+      "templating": {
+        "list": []
+      },
+      "annotations": {
+        "list": [
+          {
+            "builtIn": 1,
+            "datasource": "-- Grafana --",
+            "enable": true,
+            "hide": true,
+            "iconColor": "rgba(0, 211, 255, 1)",
+            "name": "Annotations & Alerts",
+            "type": "dashboard"
+          }
+        ]
+      }
+    }
+
+  operations/log-overview.json: |-
+    {
+      "uid": "log-overview",
+      "title": "Log Overview",
+      "tags": ["logs", "loki", "operations"],
+      "timezone": "browser",
+      "schemaVersion": 38,
+      "version": 1,
+      "refresh": "15s",
+      "time": {
+        "from": "now-30m",
+        "to": "now"
+      },
+      "templating": {
+        "list": [
+          {
+            "name": "component",
+            "type": "query",
+            "datasource": "Loki",
+            "refresh": 2,
+            "query": "label_values({app=\"legal-ai-assistant\"}, logger_name)",
+            "multi": true,
+            "includeAll": true,
+            "allValue": ".*"
+          }
+        ]
+      },
+      "panels": [
+        {
+          "id": 1,
+          "type": "logs",
+          "title": "Recent Logs",
+          "datasource": "Loki",
+          "targets": [
+            {
+              "expr": "{app=\"legal-ai-assistant\", logger_name=~\"$component\"}",
+              "legendFormat": ""
+            }
+          ],
+          "gridPos": { "h": 12, "w": 24, "x": 0, "y": 0 }
+        },
+        {
+          "id": 2,
+          "type": "timeseries",
+          "title": "Error Rate Over Time (errors/min)",
+          "datasource": "Loki",
+          "targets": [
+            {
+              "expr": "sum(rate({app=\"legal-ai-assistant\", level=\"ERROR\"}[1m])) * 60",
+              "legendFormat": "errors/min"
+            }
+          ],
+          "alert": {
+            "name": "Log Error Rate Spike",
+            "frequency": "1m",
+            "conditions": [
+              {
+                "type": "query",
+                "query": { "params": ["A", "5m", "now"] },
+                "reducer": { "type": "avg" },
+                "evaluator": { "type": "gt", "params": [10] },
+                "operator": { "type": "and" }
+              }
+            ],
+            "for": "5m",
+            "noDataState": "no_data",
+            "execErrState": "alerting"
+          },
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 12 }
+        },
+        {
+          "id": 3,
+          "type": "barchart",
+          "title": "Log Volume by Level",
+          "datasource": "Loki",
+          "targets": [
+            {
+              "expr": "sum by (level) (rate({app=\"legal-ai-assistant\"}[5m]))",
+              "legendFormat": "{{level}}"
+            }
+          ],
+          "options": {
+            "stacking": "normal"
+          },
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 12 }
+        }
+      ],
+      "annotations": {
+        "list": [
+          {
+            "builtIn": 1,
+            "datasource": "-- Grafana --",
+            "enable": true,
+            "hide": true,
+            "iconColor": "rgba(0, 211, 255, 1)",
+            "name": "Annotations & Alerts",
+            "type": "dashboard"
+          }
+        ]
+      }
+    }
+
+  operations/system-overview.json: |-
+    {
+      "uid": "system-overview",
+      "title": "System Overview",
+      "tags": ["system", "jvm", "operations"],
+      "timezone": "browser",
+      "schemaVersion": 38,
+      "version": 1,
+      "refresh": "15s",
+      "time": {
+        "from": "now-30m",
+        "to": "now"
+      },
+      "panels": [
+        {
+          "id": 1,
+          "type": "timeseries",
+          "title": "CPU Usage (system + process)",
+          "datasource": "Prometheus",
+          "targets": [
+            {
+              "expr": "system_cpu_usage * 100",
+              "legendFormat": "system"
+            },
+            {
+              "expr": "process_cpu_usage * 100",
+              "legendFormat": "process"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": { "unit": "percent", "min": 0, "max": 100 }
+          },
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 }
+        },
+        {
+          "id": 2,
+          "type": "timeseries",
+          "title": "JVM Memory (heap + non-heap)",
+          "datasource": "Prometheus",
+          "targets": [
+            {
+              "expr": "sum(jvm_memory_used_bytes{area=\"heap\"}) / sum(jvm_memory_max_bytes{area=\"heap\"}) * 100",
+              "legendFormat": "heap usage %",
+              "hide": true
+            },
+            {
+              "expr": "sum by (area) (jvm_memory_used_bytes)",
+              "legendFormat": "{{area}}"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": { "unit": "bytes" }
+          },
+          "alert": {
+            "name": "JVM Heap High",
+            "frequency": "1m",
+            "conditions": [
+              {
+                "type": "query",
+                "query": { "params": ["A", "10m", "now"] },
+                "reducer": { "type": "avg" },
+                "evaluator": { "type": "gt", "params": [85] },
+                "operator": { "type": "and" }
+              }
+            ],
+            "for": "10m",
+            "noDataState": "no_data",
+            "execErrState": "alerting"
+          },
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 }
+        },
+        {
+          "id": 3,
+          "type": "timeseries",
+          "title": "GC Pauses",
+          "datasource": "Prometheus",
+          "targets": [
+            {
+              "expr": "rate(jvm_gc_pause_seconds_sum[5m])",
+              "legendFormat": "gc pause"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": { "unit": "s" }
+          },
+          "gridPos": { "h": 6, "w": 8, "x": 0, "y": 8 }
+        },
+        {
+          "id": 4,
+          "type": "timeseries",
+          "title": "Thread Count",
+          "datasource": "Prometheus",
+          "targets": [
+            {
+              "expr": "jvm_threads_live",
+              "legendFormat": "threads"
+            }
+          ],
+          "gridPos": { "h": 6, "w": 8, "x": 8, "y": 8 }
+        },
+        {
+          "id": 5,
+          "type": "stat",
+          "title": "DB Connection Pool",
+          "datasource": "Prometheus",
+          "targets": [
+            {
+              "expr": "hikaricp_connections_active / hikaricp_connections_max * 100",
+              "legendFormat": "active %",
+              "hide": true
+            },
+            {
+              "expr": "hikaricp_connections_active",
+              "legendFormat": "active"
+            },
+            {
+              "expr": "hikaricp_connections_idle",
+              "legendFormat": "idle"
+            },
+            {
+              "expr": "hikaricp_connections_pending",
+              "legendFormat": "pending"
+            }
+          ],
+          "alert": {
+            "name": "DB Pool Exhausted",
+            "frequency": "1m",
+            "conditions": [
+              {
+                "type": "query",
+                "query": { "params": ["A", "2m", "now"] },
+                "reducer": { "type": "last" },
+                "evaluator": { "type": "gt", "params": [95] },
+                "operator": { "type": "and" }
+              }
+            ],
+            "for": "2m",
+            "noDataState": "no_data",
+            "execErrState": "alerting"
+          },
+          "gridPos": { "h": 6, "w": 8, "x": 16, "y": 8 }
+        },
+        {
+          "id": 6,
+          "type": "gauge",
+          "title": "Disk Usage",
+          "datasource": "Prometheus",
+          "targets": [
+            {
+              "expr": "(1 - (disk_free_bytes / disk_total_bytes)) * 100",
+              "legendFormat": "disk usage"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": { "unit": "percent", "min": 0, "max": 100 }
+          },
+          "gridPos": { "h": 6, "w": 8, "x": 0, "y": 14 }
+        }
+      ],
+      "annotations": {
+        "list": [
+          {
+            "builtIn": 1,
+            "datasource": "-- Grafana --",
+            "enable": true,
+            "hide": true,
+            "iconColor": "rgba(0, 211, 255, 1)",
+            "name": "Annotations & Alerts",
+            "type": "dashboard"
+          }
+        ]
+      }
+    }
+
+  data-science/application-overview.json: |-
+    {
+      "uid": "application-overview",
+      "title": "Application Overview",
+      "tags": ["application", "http", "data-science"],
+      "timezone": "browser",
+      "schemaVersion": 38,
+      "version": 1,
+      "refresh": "15s",
+      "time": {
+        "from": "now-30m",
+        "to": "now"
+      },
+      "panels": [
+        {
+          "id": 1,
+          "type": "timeseries",
+          "title": "Request Rate (req/s by endpoint)",
+          "datasource": "Prometheus",
+          "targets": [
+            {
+              "expr": "sum by (uri) (rate(http_server_requests_seconds_count[1m]))",
+              "legendFormat": "{{uri}}"
+            }
+          ],
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 }
+        },
+        {
+          "id": 2,
+          "type": "timeseries",
+          "title": "Response Time Percentiles (p50/p95/p99)",
+          "datasource": "Prometheus",
+          "targets": [
+            {
+              "expr": "histogram_quantile(0.50, sum by (le) (rate(http_server_requests_seconds_bucket[5m])))",
+              "legendFormat": "p50"
+            },
+            {
+              "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket[5m])))",
+              "legendFormat": "p95"
+            },
+            {
+              "expr": "histogram_quantile(0.99, sum by (le) (rate(http_server_requests_seconds_bucket[5m])))",
+              "legendFormat": "p99"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s"
+            }
+          },
+          "alert": {
+            "name": "High p95 Latency",
+            "frequency": "1m",
+            "conditions": [
+              {
+                "type": "query",
+                "query": { "params": ["B", "5m", "now"] },
+                "reducer": { "type": "avg" },
+                "evaluator": { "type": "gt", "params": [5] },
+                "operator": { "type": "and" }
+              }
+            ],
+            "for": "5m",
+            "noDataState": "no_data",
+            "execErrState": "alerting"
+          },
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 }
+        },
+        {
+          "id": 3,
+          "type": "timeseries",
+          "title": "Error Rate (%)",
+          "datasource": "Prometheus",
+          "targets": [
+            {
+              "expr": "sum(rate(http_server_requests_seconds_count{status=~\"5..\"}[5m])) / sum(rate(http_server_requests_seconds_count[5m])) * 100",
+              "legendFormat": "5xx rate"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percent",
+              "min": 0
+            }
+          },
+          "alert": {
+            "name": "HTTP 5xx Rate High",
+            "frequency": "1m",
+            "conditions": [
+              {
+                "type": "query",
+                "query": { "params": ["A", "5m", "now"] },
+                "reducer": { "type": "avg" },
+                "evaluator": { "type": "gt", "params": [5] },
+                "operator": { "type": "and" }
+              }
+            ],
+            "for": "5m",
+            "noDataState": "no_data",
+            "execErrState": "alerting"
+          },
+          "gridPos": { "h": 8, "w": 8, "x": 0, "y": 8 }
+        },
+        {
+          "id": 4,
+          "type": "piechart",
+          "title": "HTTP Status Distribution",
+          "datasource": "Prometheus",
+          "targets": [
+            {
+              "expr": "sum by (status) (rate(http_server_requests_seconds_count[5m]))",
+              "legendFormat": "{{status}}"
+            }
+          ],
+          "gridPos": { "h": 8, "w": 8, "x": 8, "y": 8 }
+        },
+        {
+          "id": 5,
+          "type": "gauge",
+          "title": "Active Requests",
+          "datasource": "Prometheus",
+          "targets": [
+            {
+              "expr": "http_server_requests_active",
+              "legendFormat": "active"
+            }
+          ],
+          "gridPos": { "h": 8, "w": 8, "x": 16, "y": 8 }
+        },
+        {
+          "id": 6,
+          "type": "table",
+          "title": "Top Endpoints by Latency (p95)",
+          "datasource": "Prometheus",
+          "targets": [
+            {
+              "expr": "topk(5, histogram_quantile(0.95, sum by (le, uri) (rate(http_server_requests_seconds_bucket[5m]))))",
+              "legendFormat": "{{uri}}"
+            }
+          ],
+          "gridPos": { "h": 8, "w": 24, "x": 0, "y": 16 }
+        }
+      ],
+      "annotations": {
+        "list": [
+          {
+            "builtIn": 1,
+            "datasource": "-- Grafana --",
+            "enable": true,
+            "hide": true,
+            "iconColor": "rgba(0, 211, 255, 1)",
+            "name": "Annotations & Alerts",
+            "type": "dashboard"
+          }
+        ]
+      }
+    }
+
+  data-science/llm-metrics.json: |-
+    {
+      "uid": "llm-metrics",
+      "title": "LLM Metrics",
+      "tags": ["llm", "ai", "data-science"],
+      "timezone": "browser",
+      "schemaVersion": 38,
+      "version": 1,
+      "refresh": "15s",
+      "time": {
+        "from": "now-30m",
+        "to": "now"
+      },
+      "panels": [
+        {
+          "id": 1,
+          "type": "timeseries",
+          "title": "LLM Call Rate (by operation)",
+          "datasource": "Prometheus",
+          "targets": [
+            {
+              "expr": "sum by (operation) (rate(llm_calls_total[5m]))",
+              "legendFormat": "{{operation}}"
+            }
+          ],
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 }
+        },
+        {
+          "id": 2,
+          "type": "timeseries",
+          "title": "LLM Latency (p50/p95/p99)",
+          "datasource": "Prometheus",
+          "targets": [
+            {
+              "expr": "histogram_quantile(0.50, sum by (le) (rate(llm_call_duration_seconds_bucket[5m])))",
+              "legendFormat": "p50"
+            },
+            {
+              "expr": "histogram_quantile(0.95, sum by (le) (rate(llm_call_duration_seconds_bucket[5m])))",
+              "legendFormat": "p95"
+            },
+            {
+              "expr": "histogram_quantile(0.99, sum by (le) (rate(llm_call_duration_seconds_bucket[5m])))",
+              "legendFormat": "p99"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": { "unit": "s" }
+          },
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 }
+        },
+        {
+          "id": 3,
+          "type": "barchart",
+          "title": "Token Usage (input/output)",
+          "datasource": "Prometheus",
+          "targets": [
+            {
+              "expr": "sum by (direction) (rate(llm_tokens_total[5m]))",
+              "legendFormat": "{{direction}}"
+            }
+          ],
+          "options": { "stacking": "normal" },
+          "gridPos": { "h": 8, "w": 8, "x": 0, "y": 8 }
+        },
+        {
+          "id": 4,
+          "type": "gauge",
+          "title": "Cache Effectiveness (hit rate)",
+          "datasource": "Prometheus",
+          "targets": [
+            {
+              "expr": "sum(rate(llm_cache_hits_total[5m])) / (sum(rate(llm_cache_hits_total[5m])) + sum(rate(llm_cache_misses_total[5m]))) * 100",
+              "legendFormat": "hit rate"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": { "unit": "percent", "min": 0, "max": 100 }
+          },
+          "gridPos": { "h": 8, "w": 8, "x": 8, "y": 8 }
+        },
+        {
+          "id": 5,
+          "type": "timeseries",
+          "title": "LLM Error Rate (by error type)",
+          "datasource": "Prometheus",
+          "targets": [
+            {
+              "expr": "sum(rate(llm_errors_total[5m])) / sum(rate(llm_calls_total[5m]))",
+              "legendFormat": "error rate"
+            },
+            {
+              "expr": "sum by (error_type) (rate(llm_errors_total[5m]))",
+              "legendFormat": "{{error_type}}"
+            }
+          ],
+          "alert": {
+            "name": "LLM Error Rate High",
+            "frequency": "1m",
+            "conditions": [
+              {
+                "type": "query",
+                "query": { "params": ["A", "5m", "now"] },
+                "reducer": { "type": "avg" },
+                "evaluator": { "type": "gt", "params": [0.1] },
+                "operator": { "type": "and" }
+              }
+            ],
+            "for": "5m",
+            "noDataState": "no_data",
+            "execErrState": "alerting"
+          },
+          "gridPos": { "h": 8, "w": 8, "x": 16, "y": 8 }
+        },
+        {
+          "id": 6,
+          "type": "stat",
+          "title": "Cost Estimate ($/min, approx)",
+          "datasource": "Prometheus",
+          "targets": [
+            {
+              "expr": "sum(rate(llm_tokens_total[5m])) * 0.000002",
+              "legendFormat": "estimated cost"
+            }
+          ],
+          "gridPos": { "h": 6, "w": 8, "x": 0, "y": 16 }
+        }
+      ],
+      "annotations": {
+        "list": [
+          {
+            "builtIn": 1,
+            "datasource": "-- Grafana --",
+            "enable": true,
+            "hide": true,
+            "iconColor": "rgba(0, 211, 255, 1)",
+            "name": "Annotations & Alerts",
+            "type": "dashboard"
+          }
+        ]
+      }
+    }

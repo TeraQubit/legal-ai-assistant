@@ -1,6 +1,7 @@
 package com.advansys.legal_ai_assistant.cache;
 
 import com.advansys.legal_ai_assistant.cache.model.ChatCacheEntry;
+import com.advansys.legal_ai_assistant.metrics.LlmMetricsService;
 import com.advansys.legal_ai_assistant.service.AgentOrchestratorService;
 import java.time.Instant;
 import java.util.Optional;
@@ -30,6 +31,9 @@ class CachedChatServiceTest {
     @Mock
     private RedisCacheService cacheService;
 
+    @Mock
+    private LlmMetricsService llmMetricsService;
+
     @Test
     void streamChat_shouldReturnCachedResponseOnHit() {
         UUID userId = UUID.randomUUID();
@@ -45,7 +49,7 @@ class CachedChatServiceTest {
         when(cacheService.get(eq(CacheNames.CHAT), anyString(), eq(ChatCacheEntry.class)))
             .thenReturn(Optional.of(entry));
 
-        CachedChatService service = new CachedChatService(orchestratorService, cacheService);
+        CachedChatService service = new CachedChatService(orchestratorService, cacheService, llmMetricsService);
 
         StepVerifier.create(service.streamChat("session", userId, "hello"))
             .expectNext("cached response")
@@ -64,7 +68,7 @@ class CachedChatServiceTest {
         when(orchestratorService.getRouteForQuery(eq("hello")))
             .thenReturn(com.advansys.legal_ai_assistant.agent.AgentType.GENERAL_LEGAL);
 
-        CachedChatService service = new CachedChatService(orchestratorService, cacheService);
+        CachedChatService service = new CachedChatService(orchestratorService, cacheService, llmMetricsService);
 
         StepVerifier.create(service.streamChat("session", userId, "hello"))
             .expectNext("Hello ")

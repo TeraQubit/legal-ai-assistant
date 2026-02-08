@@ -18,3 +18,12 @@ resources:
   - redis-deployment.yaml
   - redis-service.yaml
   - redis-configmap.yaml
+  - prometheus-configmap.yaml
+  - prometheus-deployment.yaml
+  - prometheus-service.yaml
+  - grafana-configmap.yaml
+  - grafana-deployment.yaml
+  - grafana-service.yaml
+  - loki-deployment.yaml
+  - loki-service.yaml
+  - promtail-daemonset.yaml

@@ -47,3 +47,6 @@ Thumbs.db
 # Kubernetes secrets (generated)
 k8s/**/*-secrets.yaml
 !k8s/**/*.yaml.template
+
+# Local docker logs
+docker/logs/

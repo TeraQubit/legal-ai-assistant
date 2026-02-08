@@ -3,6 +3,7 @@ package com.advansys.legal_ai_assistant.cache;
 import com.advansys.legal_ai_assistant.agent.AgentResponse;
 import com.advansys.legal_ai_assistant.agent.AgentType;
 import com.advansys.legal_ai_assistant.cache.model.QueryCacheEntry;
+import com.advansys.legal_ai_assistant.metrics.LlmMetricsService;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -32,6 +33,9 @@ class CachedAgentServiceTest {
     @Mock
     private CacheKeyGenerator cacheKeyGenerator;
 
+    @Mock
+    private LlmMetricsService llmMetricsService;
+
     @Test
     void getOrCompute_shouldReturnCachedResponse() {
         QueryCacheEntry entry = new QueryCacheEntry(
@@ -46,7 +50,7 @@ class CachedAgentServiceTest {
         when(cacheService.get(eq(CacheNames.QUERY), anyString(), eq(QueryCacheEntry.class)))
             .thenReturn(Optional.of(entry));
 
-        CachedAgentService service = new CachedAgentService(cacheService, lockService, cacheKeyGenerator);
+        CachedAgentService service = new CachedAgentService(cacheService, lockService, cacheKeyGenerator, llmMetricsService);
         AtomicBoolean called = new AtomicBoolean(false);
 
         AgentResponse response = service.getOrCompute("question", () -> {
@@ -67,7 +71,7 @@ class CachedAgentServiceTest {
             .thenReturn("lock-key");
         when(lockService.tryLock(eq("lock-key"), any())).thenReturn(Optional.of("lock-id"));
 
-        CachedAgentService service = new CachedAgentService(cacheService, lockService, cacheKeyGenerator);
+        CachedAgentService service = new CachedAgentService(cacheService, lockService, cacheKeyGenerator, llmMetricsService);
 
         AgentResponse response = service.getOrCompute("question", () -> AgentResponse.success("answer", AgentType.GENERAL_LEGAL));
 

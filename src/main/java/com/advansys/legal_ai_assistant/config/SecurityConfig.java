@@ -81,6 +81,7 @@ public class SecurityConfig {
                 .requestMatchers(new AntPathRequestMatcher("/actuator/metrics", "GET")).permitAll()
                 .requestMatchers(new AntPathRequestMatcher("/actuator/metrics/**", "GET")).permitAll()
                 .requestMatchers(new AntPathRequestMatcher("/actuator/caches", "GET")).permitAll()
+                .requestMatchers(new AntPathRequestMatcher("/actuator/prometheus", "GET")).permitAll()
                 .requestMatchers(new AntPathRequestMatcher("/actuator", "GET")).permitAll()
                 .anyRequest().authenticated()
             )

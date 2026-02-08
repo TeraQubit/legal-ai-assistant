@@ -4,6 +4,7 @@ import com.advansys.legal_ai_assistant.analysis.model.AnalysisJob;
 import com.advansys.legal_ai_assistant.analysis.model.ComparisonJob;
 import com.advansys.legal_ai_assistant.analysis.service.ContractComparisonService;
 import com.advansys.legal_ai_assistant.cache.CachedAnalysisService;
+import com.advansys.legal_ai_assistant.metrics.QueryMetricsService;
 import com.advansys.legal_ai_assistant.model.User;
 import com.advansys.legal_ai_assistant.security.JwtAuthenticationFilter;
 import com.advansys.legal_ai_assistant.service.SessionDocumentStore;
@@ -49,6 +50,9 @@ class ContractAnalysisControllerTest {
 
     @MockBean
     private JwtAuthenticationFilter jwtAuthenticationFilter;
+
+    @MockBean
+    private QueryMetricsService queryMetricsService;
 
     @Test
     void analyzeContract_shouldReturnAccepted() throws Exception {

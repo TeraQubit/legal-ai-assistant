@@ -2,10 +2,37 @@
     <appender name="JSON" class="ch.qos.logback.core.ConsoleAppender">
         <encoder class="net.logstash.logback.encoder.LogstashEncoder">
             <customFields>{"app":"legal-ai-assistant"}</customFields>
+            <jsonGeneratorDecorator class="net.logstash.logback.mask.MaskingJsonGeneratorDecorator">
+                <defaultMask>***</defaultMask>
+                <maskPattern>(?i)password=[^\s,]+</maskPattern>
+                <maskPattern>(?i)apiKey=[^\s,]+</maskPattern>
+                <maskPattern>(?i)token=[^\s,]+</maskPattern>
+                <maskPattern>(?i)"password"\s*:\s*"[^"]+"</maskPattern>
+                <maskPattern>(?i)"apiKey"\s*:\s*"[^"]+"</maskPattern>
+                <maskPattern>(?i)"token"\s*:\s*"[^"]+"</maskPattern>
+            </jsonGeneratorDecorator>
+        </encoder>
+    </appender>
+
+    <appender name="JSON_FILE" class="ch.qos.logback.core.FileAppender">
+        <file>${LOG_PATH:-${java.io.tmpdir}}/legal-ai/app.log</file>
+        <append>true</append>
+        <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+            <customFields>{"app":"legal-ai-assistant"}</customFields>
+            <jsonGeneratorDecorator class="net.logstash.logback.mask.MaskingJsonGeneratorDecorator">
+                <defaultMask>***</defaultMask>
+                <maskPattern>(?i)password=[^\s,]+</maskPattern>
+                <maskPattern>(?i)apiKey=[^\s,]+</maskPattern>
+                <maskPattern>(?i)token=[^\s,]+</maskPattern>
+                <maskPattern>(?i)"password"\s*:\s*"[^"]+"</maskPattern>
+                <maskPattern>(?i)"apiKey"\s*:\s*"[^"]+"</maskPattern>
+                <maskPattern>(?i)"token"\s*:\s*"[^"]+"</maskPattern>
+            </jsonGeneratorDecorator>
         </encoder>
     </appender>
 
     <root level="INFO">
         <appender-ref ref="JSON" />
+        <appender-ref ref="JSON_FILE" />
     </root>
 </configuration>

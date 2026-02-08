@@ -12,6 +12,7 @@ import com.advansys.legal_ai_assistant.dto.ComparisonJobSummary;
 import com.advansys.legal_ai_assistant.dto.ComparisonRequest;
 import com.advansys.legal_ai_assistant.dto.ComparisonStatusResponse;
 import com.advansys.legal_ai_assistant.model.SessionDocument;
+import com.advansys.legal_ai_assistant.metrics.QueryMetricsService;
 import com.advansys.legal_ai_assistant.service.SessionDocumentStore;
 import com.advansys.legal_ai_assistant.cache.CachedAnalysisService;
 import com.advansys.legal_ai_assistant.analysis.service.ContractComparisonService;
@@ -40,16 +41,19 @@ public class ContractAnalysisController {
     private final ContractComparisonService comparisonService;
     private final SessionDocumentStore documentStore;
     private final AuthenticationHelper authenticationHelper;
+    private final QueryMetricsService queryMetricsService;
 
         public ContractAnalysisController(
             CachedAnalysisService cachedAnalysisService,
             ContractComparisonService comparisonService,
             SessionDocumentStore documentStore,
-            AuthenticationHelper authenticationHelper) {
+            AuthenticationHelper authenticationHelper,
+            QueryMetricsService queryMetricsService) {
         this.cachedAnalysisService = cachedAnalysisService;
         this.comparisonService = comparisonService;
         this.documentStore = documentStore;
         this.authenticationHelper = authenticationHelper;
+        this.queryMetricsService = queryMetricsService;
     }
 
     @PostMapping("/{documentId}/analyze")
@@ -58,10 +62,12 @@ public class ContractAnalysisController {
             HttpSession session) {
         var user = authenticationHelper.requireCurrentUser();
         String sessionId = SessionIdUtils.buildUserSessionId(user.getId(), session.getId());
+        queryMetricsService.recordQuery("analysis");
 
         log.info("Starting analysis for document '{}'", documentId);
 
         AnalysisJob job = cachedAnalysisService.submitAnalysis(sessionId, documentId, user.getId().toString());
+        queryMetricsService.recordAnalysisJob("analysis", job.getStatus().name());
         AnalysisJobResponse response = new AnalysisJobResponse(
             job.getId(),
             job.getStatus(),
@@ -149,6 +155,7 @@ public class ContractAnalysisController {
             HttpSession session) {
         var user = authenticationHelper.requireCurrentUser();
         String sessionId = SessionIdUtils.buildUserSessionId(user.getId(), session.getId());
+        queryMetricsService.recordQuery("comparison");
 
         ComparisonJob job = comparisonService.submitComparison(
             sessionId,
@@ -156,6 +163,7 @@ public class ContractAnalysisController {
             request.documentAId(),
             request.documentBId()
         );
+        queryMetricsService.recordAnalysisJob("comparison", job.getStatus().name());
 
         ComparisonJobResponse response = new ComparisonJobResponse(
             job.getId(),

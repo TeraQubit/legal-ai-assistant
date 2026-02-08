@@ -12,3 +12,4 @@ patchesStrategicMerge:
   - resources-patch.yaml
   - redis-patch.yaml
   - redis-configmap.yaml
+  - grafana-service.yaml

@@ -5,6 +5,7 @@ import com.advansys.legal_ai_assistant.dto.SessionDocumentUploadResponse;
 import com.advansys.legal_ai_assistant.model.ProcessingStatus;
 import com.advansys.legal_ai_assistant.model.SessionDocument;
 import com.advansys.legal_ai_assistant.model.User;
+import com.advansys.legal_ai_assistant.metrics.QueryMetricsService;
 import com.advansys.legal_ai_assistant.security.JwtAuthenticationFilter;
 import com.advansys.legal_ai_assistant.service.SessionDocumentIngestionService;
 import com.advansys.legal_ai_assistant.cache.CacheInvalidationService;
@@ -49,6 +50,9 @@ class SessionDocumentControllerTest {
 
     @MockBean
     private JwtAuthenticationFilter jwtAuthenticationFilter;
+
+    @MockBean
+    private QueryMetricsService queryMetricsService;
 
     private User testUser;
 

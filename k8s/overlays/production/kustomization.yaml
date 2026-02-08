@@ -14,3 +14,6 @@ patches:
   - path: replicas-patch.yaml
   - path: remove-postgres.yaml
   - path: remove-redis.yaml
+  - path: grafana-service.yaml
+  - path: prometheus-storage.yaml
+  - path: loki-storage.yaml

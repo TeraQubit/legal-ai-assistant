@@ -42,12 +42,15 @@ public class CustomUserDetailsService implements UserDetailsService, UserDetails
         }
 
         log.debug("Loaded user details for username: {}", username);
+        String[] roles = isAdminUser(user.getUsername())
+            ? new String[] {"ADMIN", "USER"}
+            : new String[] {"USER"};
 
         return org.springframework.security.core.userdetails.User
             .withUsername(user.getUsername())
             .password(user.getPassword())
             .disabled(!user.isEnabled())
-            .roles("USER")
+            .roles(roles)
             .build();
     }
 
@@ -59,13 +62,20 @@ public class CustomUserDetailsService implements UserDetailsService, UserDetails
         user.setPassword(newPassword);
         user.setPasswordUpdatedAt(LocalDateTime.now());
         userRepository.save(user);
+        String[] roles = isAdminUser(user.getUsername())
+            ? new String[] {"ADMIN", "USER"}
+            : new String[] {"USER"};
 
         return org.springframework.security.core.userdetails.User
             .withUsername(user.getUsername())
             .password(newPassword)
             .disabled(!user.isEnabled())
-            .roles("USER")
+            .roles(roles)
             .build();
+    }
+
+    private boolean isAdminUser(String username) {
+        return username != null && username.equalsIgnoreCase("admin");
     }
 
     public void recordLoginFailure(String username) {

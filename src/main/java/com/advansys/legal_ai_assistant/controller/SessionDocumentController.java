@@ -4,10 +4,12 @@ import com.advansys.legal_ai_assistant.cache.CacheInvalidationService;
 import com.advansys.legal_ai_assistant.dto.SessionDocumentInfo;
 import com.advansys.legal_ai_assistant.dto.SessionDocumentUploadResponse;
 import com.advansys.legal_ai_assistant.model.SessionDocument;
+import com.advansys.legal_ai_assistant.metrics.QueryMetricsService;
 import com.advansys.legal_ai_assistant.service.ExtractionStrategy;
 import com.advansys.legal_ai_assistant.service.SessionDocumentIngestionService;
 import com.advansys.legal_ai_assistant.util.AuthenticationHelper;
 import com.advansys.legal_ai_assistant.util.SessionIdUtils;
+import java.time.Duration;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
@@ -30,13 +32,16 @@ public class SessionDocumentController {
     private final SessionDocumentIngestionService ingestionService;
     private final CacheInvalidationService cacheInvalidationService;
     private final AuthenticationHelper authenticationHelper;
+    private final QueryMetricsService queryMetricsService;
 
     public SessionDocumentController(SessionDocumentIngestionService ingestionService,
                                      CacheInvalidationService cacheInvalidationService,
-                                     AuthenticationHelper authenticationHelper) {
+                                     AuthenticationHelper authenticationHelper,
+                                     QueryMetricsService queryMetricsService) {
         this.ingestionService = ingestionService;
         this.cacheInvalidationService = cacheInvalidationService;
         this.authenticationHelper = authenticationHelper;
+        this.queryMetricsService = queryMetricsService;
     }
 
     /**
@@ -55,6 +60,7 @@ public class SessionDocumentController {
 
         var user = authenticationHelper.requireCurrentUser();
         String userSessionId = SessionIdUtils.buildUserSessionId(user.getId(), sessionId);
+        queryMetricsService.recordQuery("document");
 
         log.info("########## DOCUMENT UPLOAD REQUEST RECEIVED ##########");
         log.info("Endpoint: POST /api/session/documents/upload");
@@ -79,6 +85,8 @@ public class SessionDocumentController {
             SessionDocument document = ingestionService.ingestDocument(userSessionId, user.getId().toString(), file, strategy);
 
             long duration = System.currentTimeMillis() - startTime;
+            queryMetricsService.recordDocumentUpload();
+            queryMetricsService.recordDocumentEmbeddings(document.getChunkCount(), Duration.ofMillis(duration));
             log.info("Document ingestion completed in {}ms", duration);
             log.info("Document status: {}", document.getStatus());
             log.info("Document ID: {}", document.getId());

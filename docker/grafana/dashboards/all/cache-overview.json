@@ -1,0 +1,163 @@
+{
+  "uid": "cache-overview",
+  "title": "Cache Overview",
+  "tags": ["cache", "redis", "operations"],
+  "timezone": "browser",
+  "schemaVersion": 38,
+  "version": 1,
+  "refresh": "15s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Cache Hit Rate (%)",
+      "datasource": "Prometheus",
+      "targets": [
+        {
+          "expr": "(sum(rate(cache_gets_total{result=\"hit\"}[5m])) / sum(rate(cache_gets_total[5m]))) * 100",
+          "legendFormat": "hit rate"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100
+        }
+      },
+      "alert": {
+        "name": "Cache Hit Rate Low",
+        "frequency": "1m",
+        "conditions": [
+          {
+            "type": "query",
+            "query": { "params": ["A", "5m", "now"] },
+            "reducer": { "type": "avg" },
+            "evaluator": { "type": "lt", "params": [50] },
+            "operator": { "type": "and" }
+          }
+        ],
+        "for": "5m",
+        "noDataState": "no_data",
+        "execErrState": "alerting"
+      },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 }
+    },
+    {
+      "id": 2,
+      "type": "barchart",
+      "title": "Cache Hits vs Misses",
+      "datasource": "Prometheus",
+      "targets": [
+        {
+          "expr": "sum by (result) (rate(cache_gets_total[5m]))",
+          "legendFormat": "{{result}}"
+        }
+      ],
+      "options": {
+        "stacking": "normal"
+      },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 }
+    },
+    {
+      "id": 3,
+      "type": "gauge",
+      "title": "Redis Memory Usage",
+      "datasource": "Prometheus",
+      "targets": [
+        {
+          "expr": "redis_memory_used_bytes / redis_memory_max_bytes * 100",
+          "legendFormat": "memory usage"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100
+        }
+      },
+      "gridPos": { "h": 6, "w": 8, "x": 0, "y": 8 }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Cache Entry Count (per namespace)",
+      "datasource": "Prometheus",
+      "targets": [
+        {
+          "expr": "cache_size",
+          "legendFormat": "{{cache}}"
+        }
+      ],
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "" },
+        "orientation": "auto",
+        "textMode": "auto"
+      },
+      "gridPos": { "h": 6, "w": 8, "x": 8, "y": 8 }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Eviction Rate",
+      "datasource": "Prometheus",
+      "targets": [
+        {
+          "expr": "sum by (cache) (rate(cache_evictions_total[5m]))",
+          "legendFormat": "{{cache}}"
+        }
+      ],
+      "gridPos": { "h": 6, "w": 8, "x": 16, "y": 8 }
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Redis Connection Pool",
+      "datasource": "Prometheus",
+      "targets": [
+        {
+          "expr": "redis_connected_clients",
+          "legendFormat": "connected clients"
+        }
+      ],
+      "gridPos": { "h": 6, "w": 8, "x": 0, "y": 14 },
+      "alert": {
+        "name": "Redis Down",
+        "frequency": "1m",
+        "conditions": [
+          {
+            "type": "query",
+            "query": { "params": ["A", "1m", "now"] },
+            "reducer": { "type": "last" },
+            "evaluator": { "type": "lt", "params": [1] },
+            "operator": { "type": "and" }
+          }
+        ],
+        "for": "1m",
+        "noDataState": "alerting",
+        "execErrState": "alerting"
+      }
+    }
+  ],
+  "templating": {
+    "list": []
+  },
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": "-- Grafana --",
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  }
+}

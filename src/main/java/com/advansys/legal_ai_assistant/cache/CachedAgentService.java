@@ -13,6 +13,8 @@ import java.util.Optional;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import com.advansys.legal_ai_assistant.metrics.LlmMetricsService;
+import io.micrometer.core.instrument.Timer;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -27,13 +29,16 @@ public class CachedAgentService {
     private final RedisCacheService cacheService;
     private final DistributedLockService lockService;
     private final CacheKeyGenerator cacheKeyGenerator;
+    private final LlmMetricsService llmMetricsService;
 
     public CachedAgentService(RedisCacheService cacheService,
                               DistributedLockService lockService,
-                              CacheKeyGenerator cacheKeyGenerator) {
+                              CacheKeyGenerator cacheKeyGenerator,
+                              LlmMetricsService llmMetricsService) {
         this.cacheService = cacheService;
         this.lockService = lockService;
         this.cacheKeyGenerator = cacheKeyGenerator;
+        this.llmMetricsService = llmMetricsService;
     }
 
     public AgentResponse getOrCompute(String userInput, Supplier<AgentResponse> supplier) {
@@ -43,6 +48,7 @@ public class CachedAgentService {
 
         Optional<QueryCacheEntry> cached = cacheService.get(CacheNames.QUERY, cacheKey, QueryCacheEntry.class);
         if (cached.isPresent()) {
+            llmMetricsService.recordCacheHit("agent");
             QueryCacheEntry entry = cached.get();
             AgentType agentType = parseAgentType(entry.category());
             QueryCacheEntry updated = new QueryCacheEntry(
@@ -58,13 +64,21 @@ public class CachedAgentService {
             return AgentResponse.success(entry.response(), agentType);
         }
 
+        llmMetricsService.recordCacheMiss("agent");
+
         String lockKey = cacheKeyGenerator.generate(CacheNames.LOCK, "query", cacheKey);
         Optional<String> lockId = lockService.tryLock(lockKey, LOCK_TTL);
         if (lockId.isPresent()) {
+            Timer.Sample sample = llmMetricsService.startTimer();
             try {
                 AgentResponse response = supplier.get();
                 cacheResponseIfSuccessful(cacheKey, normalized, response);
+                boolean error = response == null || !response.success();
+                llmMetricsService.recordCall("unknown", "agent", sample, error, error ? "response_error" : null);
                 return response;
+            } catch (Exception ex) {
+                llmMetricsService.recordCall("unknown", "agent", sample, true, ex.getClass().getSimpleName());
+                throw ex;
             } finally {
                 lockService.unlock(lockKey, lockId.get());
             }
@@ -75,14 +89,23 @@ public class CachedAgentService {
             Optional<QueryCacheEntry> retry = cacheService.get(CacheNames.QUERY, cacheKey, QueryCacheEntry.class);
             if (retry.isPresent()) {
                 QueryCacheEntry entry = retry.get();
+                llmMetricsService.recordCacheHit("agent");
                 return AgentResponse.success(entry.response(), parseAgentType(entry.category()));
             }
         }
 
         log.debug("Lock not acquired for {}. Falling back to direct computation.", cacheKey);
-        AgentResponse response = supplier.get();
-        cacheResponseIfSuccessful(cacheKey, normalized, response);
-        return response;
+        Timer.Sample sample = llmMetricsService.startTimer();
+        try {
+            AgentResponse response = supplier.get();
+            cacheResponseIfSuccessful(cacheKey, normalized, response);
+            boolean error = response == null || !response.success();
+            llmMetricsService.recordCall("unknown", "agent", sample, error, error ? "response_error" : null);
+            return response;
+        } catch (Exception ex) {
+            llmMetricsService.recordCall("unknown", "agent", sample, true, ex.getClass().getSimpleName());
+            throw ex;
+        }
     }
 
     private void cacheResponseIfSuccessful(String cacheKey, String normalizedQuery, AgentResponse response) {
