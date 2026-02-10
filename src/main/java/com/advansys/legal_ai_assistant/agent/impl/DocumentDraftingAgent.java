@@ -44,6 +44,8 @@ public class DocumentDraftingAgent extends AbstractLegalAgent {
         - Always recommend review by a licensed attorney before execution
 
         Format documents professionally with proper numbering, headings, and structure.
+        When discussing or explaining a document (rather than drafting one), use markdown
+        headings, bold key terms, and organized bullet points for clarity.
         """;
 
     public DocumentDraftingAgent(ChatModel chatModel) {

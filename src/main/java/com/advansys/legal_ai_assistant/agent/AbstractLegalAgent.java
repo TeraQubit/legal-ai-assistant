@@ -1,5 +1,6 @@
 package com.advansys.legal_ai_assistant.agent;
 
+import com.advansys.legal_ai_assistant.prompt.ResponseFormatInstructions;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.messages.Message;
@@ -184,6 +185,7 @@ public abstract class AbstractLegalAgent implements LegalAgent {
     protected List<Message> buildMessages(String userInput, List<Message> conversationHistory) {
         List<Message> messages = new ArrayList<>();
         messages.add(new SystemMessage(getSystemPrompt()));
+        messages.add(new SystemMessage(ResponseFormatInstructions.getFormatInstructions(getAgentType())));
         messages.addAll(conversationHistory);
         messages.add(new UserMessage(userInput));
         return messages;

@@ -2,6 +2,7 @@ package com.advansys.legal_ai_assistant.agent.impl;
 
 import com.advansys.legal_ai_assistant.agent.AbstractLegalAgent;
 import com.advansys.legal_ai_assistant.agent.AgentType;
+import com.advansys.legal_ai_assistant.prompt.ResponseFormatInstructions;
 import com.advansys.legal_ai_assistant.service.RAGRetrievalService;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.SystemMessage;
@@ -40,8 +41,9 @@ public class LegalResearchAgent extends AbstractLegalAgent {
         - Provide balanced analysis of different legal interpretations
         - Recommend consulting a licensed attorney for specific legal advice
 
-        Format your responses with clear headings, bullet points, and organized sections
-        for easy comprehension.
+        Format your responses with clear headings, bullet points, and organized sections.
+        Always conclude with recommended next steps and an invitation for the user to request
+        further research or alternative perspectives.
         """;
 
     private final RAGRetrievalService ragService;
@@ -65,6 +67,7 @@ public class LegalResearchAgent extends AbstractLegalAgent {
     protected List<Message> buildMessages(String userInput, List<Message> conversationHistory) {
         List<Message> messages = new ArrayList<>();
         messages.add(new SystemMessage(getSystemPrompt()));
+        messages.add(new SystemMessage(ResponseFormatInstructions.getFormatInstructions(getAgentType())));
 
         // Add RAG context if available
         String context = ragService.retrieveContext(userInput);

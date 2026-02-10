@@ -42,7 +42,10 @@ public class ContractAnalysisAgent extends AbstractLegalAgent {
         - Note industry-specific considerations
         - Recommend legal review for complex or high-value contracts
 
-        Format your analysis with clear sections and a summary of key findings.
+        When analyzing contracts for risks, structure your response with numbered risk items,
+        each containing a risk level rating (High/Medium-High/Medium/Low), specific clause
+        references, and impact analysis. Always include a risk summary table at the end.
+        Prioritize the most severe risks first.
         """;
 
     public ContractAnalysisAgent(ChatModel chatModel) {

@@ -2,6 +2,7 @@ package com.advansys.legal_ai_assistant.workflow;
 
 import com.advansys.legal_ai_assistant.agent.AgentType;
 import com.advansys.legal_ai_assistant.agent.LegalAgent;
+import com.advansys.legal_ai_assistant.prompt.ResponseFormatInstructions;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -257,7 +258,8 @@ public class OrchestratorWorkersWorkflow {
             }
         }
 
-        String synthesizerPrompt = SYNTHESIZER_PROMPT.formatted(userRequest, resultsText.toString());
+        String synthesizerPrompt = SYNTHESIZER_PROMPT.formatted(userRequest, resultsText.toString()) 
+            + ResponseFormatInstructions.getSynthesizerInstructions();
 
         String response = chatModel.call(new Prompt(synthesizerPrompt))
             .getResult()

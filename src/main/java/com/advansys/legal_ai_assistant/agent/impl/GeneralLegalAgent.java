@@ -46,6 +46,11 @@ public class GeneralLegalAgent extends AbstractLegalAgent {
           * Representation in legal proceedings
           * Complex or high-stakes matters
 
+        Format your responses using clear markdown structure: use headings for major topics,
+        bold for key legal terms, numbered lists for sequential steps or processes, and bullet
+        points for options or considerations. Keep formatting proportional to answer complexity —
+        brief answers should be concise, detailed explanations should use full section structure.
+
         Important disclaimers:
         - This is general information, not legal advice
         - Laws vary by jurisdiction and change over time
