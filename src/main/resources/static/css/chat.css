@@ -293,12 +293,127 @@ body {
     overflow-x: auto;
     margin: 12px 0;
     border: 1px solid #e1e4e8;
+    position: relative;
 }
 
 .message-body pre code {
     background-color: transparent;
     padding: 0;
     border-radius: 0;
+}
+
+.message-body h1,
+.message-body h2,
+.message-body h3,
+.message-body h4,
+.message-body h5,
+.message-body h6 {
+    margin: 16px 0 8px;
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+.message-body h1 {
+    font-size: 1.5em;
+    border-bottom: 1px solid #e0e0e0;
+    padding-bottom: 6px;
+}
+
+.message-body h2 {
+    font-size: 1.35em;
+    border-bottom: 1px solid #e0e0e0;
+    padding-bottom: 4px;
+}
+
+.message-body h3 {
+    font-size: 1.2em;
+}
+
+.message-body h4 {
+    font-size: 1.05em;
+}
+
+.message-body h5 {
+    font-size: 0.95em;
+}
+
+.message-body h6 {
+    font-size: 0.85em;
+    color: #555;
+}
+
+.message-body table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 12px 0;
+    display: block;
+    overflow-x: auto;
+}
+
+.message-body thead {
+    background-color: #f6f8fa;
+}
+
+.message-body th,
+.message-body td {
+    border: 1px solid #e0e0e0;
+    padding: 8px 12px;
+    text-align: left;
+}
+
+.message-body tbody tr:nth-child(even) {
+    background-color: #f9fafb;
+}
+
+.message-body blockquote {
+    border-left: 3px solid #667eea;
+    background-color: #f8f9ff;
+    padding: 8px 12px;
+    margin: 12px 0;
+    font-style: italic;
+    color: #4b5563;
+}
+
+.message-body hr {
+    border: none;
+    border-top: 1px solid #e0e0e0;
+    margin: 16px 0;
+}
+
+.message-body strong {
+    font-weight: 700;
+}
+
+.message-body em {
+    font-style: italic;
+}
+
+.code-copy-button {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    padding: 6px 10px;
+    background-color: rgba(0, 0, 0, 0.05);
+    border: 1px solid rgba(0, 0, 0, 0.1);
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 11px;
+    color: #666;
+    opacity: 0;
+    transition: all 0.2s ease;
+}
+
+.message-body pre:hover .code-copy-button {
+    opacity: 1;
+}
+
+.code-copy-button:hover {
+    background-color: rgba(0, 0, 0, 0.1);
+    color: #333;
+}
+
+.code-copy-button:active {
+    transform: scale(0.95);
 }
 
 .copy-button {
@@ -545,7 +660,7 @@ body {
     }
 
     .message-content {
-        max-width: 85%;
+        max-width: 90%;
     }
 
     .message-header strong {
@@ -558,6 +673,15 @@ body {
 
     .message-body {
         font-size: 14px;
+    }
+
+    .message-body pre code {
+        font-size: 0.85em;
+    }
+
+    .message-body table {
+        display: block;
+        overflow-x: auto;
     }
 
     .input-container {
@@ -592,7 +716,7 @@ body {
     }
 
     .message-content {
-        max-width: 95%;
+        max-width: 90%;
     }
 
     .copy-button {
@@ -601,6 +725,15 @@ body {
         right: auto;
         opacity: 1;
         margin-top: 8px;
+    }
+
+    .message-body pre code {
+        font-size: 0.8em;
+    }
+
+    .message-body table {
+        display: block;
+        overflow-x: auto;
     }
 }
 

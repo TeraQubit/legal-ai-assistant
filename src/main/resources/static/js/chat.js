@@ -10,6 +10,7 @@ class ChatApp {
         this.charCount = document.getElementById('char-count');
         this.sessionId = this.getOrCreateSessionId();
         this.currentAssistantMessage = null;
+        this.renderState = null;
 
         // File upload elements
         this.fileInput = document.getElementById('file-input');
@@ -328,7 +329,10 @@ class ChatApp {
         const messages = [];
         this.messagesContainer.querySelectorAll('.message').forEach(msg => {
             const isUser = msg.classList.contains('user');
-            const content = msg.querySelector('.message-body')?.textContent?.trim();
+            const messageBody = msg.querySelector('.message-body');
+            const content = isUser
+                ? messageBody?.textContent?.trim()
+                : (messageBody?.dataset?.raw || messageBody?.textContent?.trim());
             const timestamp = msg.querySelector('.timestamp')?.textContent;
             if (content) {
                 messages.push({
@@ -525,25 +529,59 @@ class ChatApp {
         this.messagesContainer.appendChild(messageDiv);
 
         this.currentAssistantMessage = contentDiv.querySelector('.message-body');
+        this.renderState = {
+            accumulatedText: '',
+            lastRenderLength: 0,
+            renderTimer: null,
+            isUserScrolled: false
+        };
         this.scrollToBottom();
     }
 
     appendToAssistantMessage(text) {
         if (this.currentAssistantMessage) {
-            const currentText = this.currentAssistantMessage.textContent;
-            this.currentAssistantMessage.textContent = currentText + text;
-            this.scrollToBottom();
+            if (!this.renderState) {
+                this.renderState = {
+                    accumulatedText: '',
+                    lastRenderLength: 0,
+                    renderTimer: null,
+                    isUserScrolled: false
+                };
+            }
+
+            this.renderState.accumulatedText += text;
+
+            if (this.renderState.renderTimer) {
+                clearTimeout(this.renderState.renderTimer);
+            }
+
+            this.renderState.renderTimer = setTimeout(() => {
+                if (!this.currentAssistantMessage) {
+                    return;
+                }
+                const shouldScroll = this.shouldAutoScroll();
+                const html = this.renderMarkdown(this.renderState.accumulatedText);
+                this.currentAssistantMessage.innerHTML = html;
+                this.renderState.lastRenderLength = this.renderState.accumulatedText.length;
+                this.smartScroll(shouldScroll);
+            }, 100);
         }
     }
 
     finishAssistantMessage() {
         if (this.currentAssistantMessage) {
-            const text = this.currentAssistantMessage.textContent;
+            if (this.renderState?.renderTimer) {
+                clearTimeout(this.renderState.renderTimer);
+            }
+
+            const shouldScroll = this.shouldAutoScroll();
+            const text = this.renderState?.accumulatedText || this.currentAssistantMessage.textContent || '';
             const html = this.renderMarkdown(text);
             this.currentAssistantMessage.innerHTML = html;
+            this.currentAssistantMessage.dataset.raw = text;
 
             // Add copy button
-            const copyButton = this.createCopyButton(text);
+            const copyButton = this.createCopyButton(this.currentAssistantMessage);
             this.currentAssistantMessage.parentElement.appendChild(copyButton);
 
             // Highlight code blocks
@@ -553,8 +591,11 @@ class ChatApp {
                 });
             }
 
+            this.addCodeCopyButtons(this.currentAssistantMessage);
+
             this.currentAssistantMessage = null;
-            this.scrollToBottom();
+            this.renderState = null;
+            this.smartScroll(shouldScroll);
         }
     }
 
@@ -576,7 +617,12 @@ class ChatApp {
             <div class="message-body">${html}</div>
         `;
 
-        const copyButton = this.createCopyButton(text);
+        const messageBody = contentDiv.querySelector('.message-body');
+        if (messageBody) {
+            messageBody.dataset.raw = text;
+        }
+
+        const copyButton = this.createCopyButton(messageBody);
         contentDiv.appendChild(copyButton);
 
         messageDiv.appendChild(contentDiv);
@@ -588,6 +634,8 @@ class ChatApp {
                 hljs.highlightElement(block);
             });
         }
+
+        this.addCodeCopyButtons(messageBody);
 
         this.scrollToBottom();
     }
@@ -611,13 +659,15 @@ class ChatApp {
         this.scrollToBottom();
     }
 
-    createCopyButton(text) {
+    createCopyButton(messageBody) {
         const button = document.createElement('button');
         button.className = 'copy-button';
         button.textContent = 'Copy';
         button.addEventListener('click', async () => {
             try {
-                await navigator.clipboard.writeText(text);
+                const rawMarkdown = messageBody?.dataset?.raw || messageBody?.textContent?.trim() || '';
+                const renderedHtml = messageBody?.innerHTML || '';
+                await this.copyToClipboard(rawMarkdown, renderedHtml);
                 button.textContent = 'Copied!';
                 button.classList.add('copied');
                 setTimeout(() => {
@@ -635,10 +685,28 @@ class ChatApp {
         return button;
     }
 
+    async copyToClipboard(rawMarkdown, renderedHtml) {
+        try {
+            const htmlBlob = new Blob([renderedHtml], { type: 'text/html' });
+            const textBlob = new Blob([rawMarkdown], { type: 'text/plain' });
+            const item = new ClipboardItem({
+                'text/html': htmlBlob,
+                'text/plain': textBlob
+            });
+            await navigator.clipboard.write([item]);
+        } catch (err) {
+            await navigator.clipboard.writeText(rawMarkdown);
+        }
+    }
+
     renderMarkdown(text) {
         if (typeof marked !== 'undefined') {
             try {
-                return marked.parse(text);
+                const rawHtml = marked.parse(text);
+                if (typeof DOMPurify !== 'undefined') {
+                    return DOMPurify.sanitize(rawHtml);
+                }
+                return rawHtml;
             } catch (e) {
                 console.error('Markdown parsing error:', e);
                 return this.escapeHtml(text).replace(/\n/g, '<br>');
@@ -695,6 +763,50 @@ class ChatApp {
     setInputEnabled(enabled) {
         this.messageInput.disabled = !enabled;
         this.sendButton.disabled = !enabled;
+    }
+
+    addCodeCopyButtons(messageBody) {
+        if (!messageBody) {
+            return;
+        }
+
+        messageBody.querySelectorAll('pre').forEach((preBlock) => {
+            if (preBlock.querySelector('.code-copy-button')) {
+                return;
+            }
+
+            const codeContent = preBlock.querySelector('code')?.textContent || preBlock.textContent || '';
+            const copyBtn = document.createElement('button');
+            copyBtn.className = 'code-copy-button';
+            copyBtn.textContent = 'Copy';
+            copyBtn.addEventListener('click', async () => {
+                try {
+                    await navigator.clipboard.writeText(codeContent);
+                    copyBtn.textContent = 'Copied!';
+                    setTimeout(() => {
+                        copyBtn.textContent = 'Copy';
+                    }, 2000);
+                } catch (err) {
+                    copyBtn.textContent = 'Failed';
+                    setTimeout(() => {
+                        copyBtn.textContent = 'Copy';
+                    }, 2000);
+                }
+            });
+            preBlock.appendChild(copyBtn);
+        });
+    }
+
+    shouldAutoScroll() {
+        const container = this.messagesContainer;
+        const threshold = 100;
+        return container.scrollHeight - container.scrollTop - container.clientHeight < threshold;
+    }
+
+    smartScroll(shouldScroll) {
+        if (shouldScroll) {
+            this.messagesContainer.scrollTop = this.messagesContainer.scrollHeight;
+        }
     }
 
     scrollToBottom() {

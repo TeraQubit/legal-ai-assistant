@@ -14,6 +14,8 @@ Auto-generated from all feature plans. Last updated: 2026-01-27
 - N/A (markdown files in repository) (007-system-documentation)
 - Java 25 with Spring Boot 3.5.9-SNAPSHOT + Spring AI 1.1.0, Spring Boot Starter Web, OpenAI GPT-4o (via Spring AI) (008-response-formatting)
 - N/A (no new storage requirements — formatting is prompt-level only) (008-response-formatting)
+- JavaScript (ES2020+, browser-native), CSS3, HTML5 + marked.js v11.1.1 (existing), highlight.js v11.9.0 (existing), DOMPurify v3.x (new CDN addition) (009-response-rendering)
+- N/A (no backend changes — localStorage for message history is existing) (009-response-rendering)
 
 - Java 25 + Spring Boot 3.5.9, Spring AI 1.1.0, PostgreSQL, pgvector (002-contract-analysis-engine)
 
@@ -33,9 +35,9 @@ tests/
 Java 25: Follow standard conventions
 
 ## Recent Changes
+- 009-response-rendering: Added JavaScript (ES2020+, browser-native), CSS3, HTML5 + marked.js v11.1.1 (existing), highlight.js v11.9.0 (existing), DOMPurify v3.x (new CDN addition)
 - 008-response-formatting: Added Java 25 with Spring Boot 3.5.9-SNAPSHOT + Spring AI 1.1.0, Spring Boot Starter Web, OpenAI GPT-4o (via Spring AI)
 - 007-system-documentation: Added Markdown with Mermaid diagram notation (documentation-only feature) + None (documentation only — no code dependencies)
-- 006-system-monitoring: Added Java 25 (existing project) + Spring Boot 3.5.9-SNAPSHOT + Spring Boot Actuator (existing), Micrometer (existing, transitive), micrometer-registry-prometheus (new), Grafana 10.x (new), Prometheus 2.x (new), Loki 2.x (new), Promtail (new)
 
 
 <!-- MANUAL ADDITIONS START -->
