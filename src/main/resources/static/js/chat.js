@@ -20,14 +20,70 @@ class ChatApp {
         this.dragOverlay = document.getElementById('drag-overlay');
         this.uploadedDocuments = new Map(); // documentId -> {fileName, status}
 
-        // Configure marked.js for markdown rendering
+        // T003: Configure DOMPurify with explicit allowlist
+        this.DOMPURIFY_CONFIG = {
+            ALLOWED_TAGS: [
+                'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+                'ul', 'ol', 'li',
+                'table', 'thead', 'tbody', 'tr', 'th', 'td',
+                'blockquote', 'pre', 'code',
+                'em', 'strong', 'a', 'hr', 'br', 'img',
+                'span', 'div', 'del', 'sup', 'sub',
+                'input', // for GFM task list checkboxes
+                'dl', 'dt', 'dd' // definition lists
+            ],
+            ALLOWED_ATTR: [
+                'href', 'src', 'alt', 'title', 'class', 'id', 'target',
+                'rel', 'type', 'checked', 'disabled'
+            ],
+            FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'form', 'style', 'textarea', 'select', 'button'],
+            FORBID_ATTR: [
+                'onerror', 'onload', 'onclick', 'onmouseover', 'onmouseout',
+                'onmouseenter', 'onmouseleave', 'onfocus', 'onblur', 'onsubmit',
+                'onkeydown', 'onkeyup', 'onkeypress', 'onchange', 'oninput'
+            ],
+            ALLOW_DATA_ATTR: false
+        };
+
+        // T004: Configure marked.js with custom renderer
         if (typeof marked !== 'undefined') {
+            const renderer = new marked.Renderer();
+
+            // Add target="_blank" and rel="noopener noreferrer" to all links
+            renderer.link = function(href, title, text) {
+                // Handle marked.js v11+ object-based arguments
+                if (typeof href === 'object') {
+                    const token = href;
+                    href = token.href;
+                    title = token.title;
+                    text = token.text;
+                }
+                const titleAttr = title ? ` title="${title}"` : '';
+                return `<a href="${href}" target="_blank" rel="noopener noreferrer"${titleAttr}>${text}</a>`;
+            };
+
+            // Ensure fenced code blocks output language class on <code> elements
+            renderer.code = function(code, language, escaped) {
+                // Handle marked.js v11+ object-based arguments
+                if (typeof code === 'object') {
+                    const token = code;
+                    code = token.text;
+                    language = token.lang;
+                    escaped = token.escaped;
+                }
+                const lang = language || '';
+                const langClass = lang ? ` class="language-${lang}"` : '';
+                const escapedCode = code.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+                return `<pre><code${langClass}>${escapedCode}</code></pre>`;
+            };
+
             marked.setOptions({
                 breaks: true,
                 gfm: true,
                 headerIds: false,
                 mangle: false
             });
+            marked.use({ renderer });
         }
 
         this.init();
@@ -440,18 +496,10 @@ class ChatApp {
 
                 for (const line of lines) {
                     if (line.startsWith('data:')) {
-                        // SSE spec: "data:" followed by content
-                        // Spring WebFlux does NOT add a space after "data:"
-                        // So all content after "data:" is actual data (including leading spaces)
-                        let data = line.substring(5);  // Skip "data:"
-
-                        // Debug: log raw SSE line and extracted data
-                        console.log('[SSE Debug] Raw line:', JSON.stringify(line));
-                        console.log('[SSE Debug] Extracted data:', JSON.stringify(data));
+                        let data = line.substring(5);
 
                         // Handle [DONE] marker (may have optional space before it)
                         if (data === '[DONE]' || data === ' [DONE]') {
-                            console.log('[SSE Debug] Received DONE marker');
                             this.finishAssistantMessage();
                             this.updateAgentIndicator('Ready', '');
                             return;
@@ -470,8 +518,11 @@ class ChatApp {
                             }
                         }
 
-                        // Always append, even if it's just a space or empty
-                        console.log('[SSE Debug] Appending to message:', JSON.stringify(data));
+                        // Decode Unicode Line Separator back to newline.
+                        // The backend encodes \n as \u2028 to prevent SSE
+                        // protocol newlines from breaking the data field.
+                        data = data.replaceAll('\u2028', '\n');
+
                         this.appendToAssistantMessage(data);
                     }
                 }
@@ -560,7 +611,16 @@ class ChatApp {
                     return;
                 }
                 const shouldScroll = this.shouldAutoScroll();
-                const html = this.renderMarkdown(this.renderState.accumulatedText);
+
+                // T010: Handle unclosed code fences during streaming
+                let textToRender = this.renderState.accumulatedText;
+                const fenceMatches = textToRender.match(/```/g);
+                if (fenceMatches && fenceMatches.length % 2 !== 0) {
+                    // Odd number of triple backticks — append a closing fence
+                    textToRender = textToRender + '\n```';
+                }
+
+                const html = this.renderMarkdown(textToRender);
                 this.currentAssistantMessage.innerHTML = html;
                 this.renderState.lastRenderLength = this.renderState.accumulatedText.length;
                 this.smartScroll(shouldScroll);
@@ -704,7 +764,7 @@ class ChatApp {
             try {
                 const rawHtml = marked.parse(text);
                 if (typeof DOMPurify !== 'undefined') {
-                    return DOMPurify.sanitize(rawHtml);
+                    return DOMPurify.sanitize(rawHtml, this.DOMPURIFY_CONFIG);
                 }
                 return rawHtml;
             } catch (e) {

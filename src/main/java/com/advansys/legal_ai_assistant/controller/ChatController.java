@@ -57,24 +57,25 @@ public class ChatController {
         }
 
         return cachedChatService.streamChat(request.sessionId(), user.getId(), request.message())
+            // SSE protocol treats bare newlines as event terminators, so any
+            // newline in a chunk would break the SSE data field and lose content.
+            // Encode newlines as a Unicode placeholder that the frontend decodes.
+            .map(chunk -> chunk != null ? chunk.replace("\n", "\u2028") : "")
             .doOnSubscribe(s -> {
                 log.info("[CONTROLLER] ===== SUBSCRIBED TO ORCHESTRATOR STREAM =====");
                 log.info("[CONTROLLER] Session: {}", userSessionId);
             })
             .doOnNext(chunk -> {
-                log.info("[CONTROLLER] Chunk received - Length: {}, Content: [{}]",
+                log.debug("[CONTROLLER] Chunk received - Length: {}, Content: [{}]",
                     chunk != null ? chunk.length() : 0, chunk);
             })
             .doOnComplete(() -> {
                 log.info("[CONTROLLER] ===== STREAM COMPLETED SUCCESSFULLY =====");
-                log.info("[CONTROLLER] Sending [DONE] marker");
             })
             .doOnError(error -> {
                 log.error("[CONTROLLER] ===== STREAM ERROR =====");
                 log.error("[CONTROLLER] Session: {}", userSessionId);
-                log.error("[CONTROLLER] Error type: {}", error.getClass().getName());
-                log.error("[CONTROLLER] Error message: {}", error.getMessage());
-                log.error("[CONTROLLER] Full error: ", error);
+                log.error("[CONTROLLER] Error: {}", error.getMessage(), error);
             })
             .doFinally(signal -> {
                 Duration duration = Duration.ofNanos(System.nanoTime() - startNanos);

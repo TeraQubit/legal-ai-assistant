@@ -16,6 +16,8 @@ Auto-generated from all feature plans. Last updated: 2026-01-27
 - N/A (no new storage requirements — formatting is prompt-level only) (008-response-formatting)
 - JavaScript (ES2020+, browser-native), CSS3, HTML5 + marked.js v11.1.1 (existing), highlight.js v11.9.0 (existing), DOMPurify v3.x (new CDN addition) (009-response-rendering)
 - N/A (no backend changes — localStorage for message history is existing) (009-response-rendering)
+- JavaScript (ES2020+, browser-native) — no build step + marked.js 11.1.1 (CDN), highlight.js 11.9.0 (CDN), DOMPurify 3.2.4 (CDN) (010-markdown-rendering)
+- N/A (localStorage for conversation history — existing) (010-markdown-rendering)
 
 - Java 25 + Spring Boot 3.5.9, Spring AI 1.1.0, PostgreSQL, pgvector (002-contract-analysis-engine)
 
@@ -35,9 +37,9 @@ tests/
 Java 25: Follow standard conventions
 
 ## Recent Changes
+- 010-markdown-rendering: Added JavaScript (ES2020+, browser-native) — no build step + marked.js 11.1.1 (CDN), highlight.js 11.9.0 (CDN), DOMPurify 3.2.4 (CDN)
 - 009-response-rendering: Added JavaScript (ES2020+, browser-native), CSS3, HTML5 + marked.js v11.1.1 (existing), highlight.js v11.9.0 (existing), DOMPurify v3.x (new CDN addition)
 - 008-response-formatting: Added Java 25 with Spring Boot 3.5.9-SNAPSHOT + Spring AI 1.1.0, Spring Boot Starter Web, OpenAI GPT-4o (via Spring AI)
-- 007-system-documentation: Added Markdown with Mermaid diagram notation (documentation-only feature) + None (documentation only — no code dependencies)
 
 
 <!-- MANUAL ADDITIONS START -->
