@@ -8,6 +8,7 @@ import com.advansys.legal_ai_assistant.memory.MemoryManager;
 import com.advansys.legal_ai_assistant.memory.UnifiedContext;
 import com.advansys.legal_ai_assistant.workflow.OrchestratorWorkersWorkflow;
 import com.advansys.legal_ai_assistant.workflow.RoutingWorkflow;
+import com.advansys.legal_ai_assistant.workflow.ScopeResult;
 import com.advansys.legal_ai_assistant.util.SessionIdUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -72,6 +73,15 @@ public class AgentOrchestratorService {
         List<Message> history = chatMemory.get(sessionId);
 
         try {
+            // Scope check: reject queries outside business/employment focus
+            ScopeResult scopeResult = routingWorkflow.checkScope(userInput);
+            if (!scopeResult.inScope() && !isLikelyFollowUp(history)) {
+                String declineMessage = buildDeclineMessage(scopeResult);
+                chatMemory.add(sessionId, List.of(new AssistantMessage(declineMessage)));
+                return AgentResponse.success(declineMessage, AgentType.GENERAL_LEGAL,
+                    Map.of("scopeFiltered", "true"));
+            }
+
             // Check if this is a complex query requiring multiple agents
             if (routingWorkflow.isComplexQuery(userInput)) {
                 log.info("Complex query detected - using orchestrator workflow");
@@ -132,6 +142,14 @@ public class AgentOrchestratorService {
         // Get conversation history
         List<Message> history = chatMemory.get(sessionId);
         log.info("[ORCHESTRATOR] Retrieved {} messages from history", history.size());
+
+        // Scope check: reject queries outside business/employment focus
+        ScopeResult scopeResult = routingWorkflow.checkScope(userInput);
+        if (!scopeResult.inScope() && !isLikelyFollowUp(history)) {
+            String declineMessage = buildDeclineMessage(scopeResult);
+            chatMemory.add(sessionId, List.of(new AssistantMessage(declineMessage)));
+            return Flux.just(declineMessage);
+        }
 
         // For streaming, always use simple routing (complex tasks don't stream well)
         AgentType targetAgent = routingWorkflow.route(userInput);
@@ -208,6 +226,55 @@ public class AgentOrchestratorService {
     private String truncate(String text, int maxLength) {
         if (text == null) return "";
         return text.length() <= maxLength ? text : text.substring(0, maxLength) + "...";
+    }
+
+    /**
+     * Builds a polite decline message for queries outside the business/employment scope.
+     * Dynamically inserts the detected topic hint when available.
+     */
+    private String buildDeclineMessage(ScopeResult scopeResult) {
+        String topicSection = (scopeResult.topicHint() != null && !scopeResult.topicHint().isBlank())
+            ? "For questions about **" + scopeResult.topicHint() + "**, I'd recommend consulting a "
+              + "specialized attorney or legal professional who can provide guidance.\n\n"
+            : "I'd recommend consulting a specialized attorney or legal professional who can provide "
+              + "guidance for your specific situation.\n\n";
+
+        return "I appreciate your question, but it falls outside my current area of focus. "
+            + "I specialize in **business** and **employment** legal topics.\n\n"
+            + topicSection
+            + "If you have any questions about business formation, contracts, workplace rights, "
+            + "or employment law, I'm here to help!";
+    }
+
+    /**
+     * Heuristic to detect whether the current query is likely a follow-up to an ongoing
+     * in-scope conversation. This prevents false-positive scope rejections for contextual
+     * follow-ups that lack explicit business/employment keywords (e.g., "What about taxes
+     * for that?" after asking about LLC formation).
+     *
+     * <p>Strategy: check if the most recent assistant response was a substantive answer
+     * (not a decline message). If the previous exchange was in-scope and answered, the
+     * current query is likely a follow-up to that topic.
+     *
+     * @param history conversation history including the current user message
+     */
+    private boolean isLikelyFollowUp(List<Message> history) {
+        if (history == null || history.size() < 3) {
+            return false;
+        }
+        // Find the most recent assistant message (searching backwards, skipping the
+        // current user message which is at the end)
+        for (int i = history.size() - 2; i >= 0; i--) {
+            Message msg = history.get(i);
+            if (msg instanceof AssistantMessage) {
+                // If the last assistant response was a scope-decline, the conversation
+                // is NOT in an in-scope flow — don't treat the next query as a follow-up
+                String text = msg.getText();
+                return text != null
+                    && !text.contains("falls outside my current area of focus");
+            }
+        }
+        return false;
     }
 
     /**

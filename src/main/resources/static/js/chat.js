@@ -366,8 +366,7 @@ class ChatApp {
         if (history) {
             try {
                 const messages = JSON.parse(history);
-                // Clear welcome message first
-                this.messagesContainer.innerHTML = '';
+                // Keep the server-rendered welcome message, append conversation after it
                 messages.forEach(msg => {
                     if (msg.type === 'user') {
                         this.addUserMessage(msg.content, msg.timestamp);
@@ -383,7 +382,10 @@ class ChatApp {
 
     saveConversationHistory() {
         const messages = [];
-        this.messagesContainer.querySelectorAll('.message').forEach(msg => {
+        const allMessages = this.messagesContainer.querySelectorAll('.message');
+        // Skip the first message (server-rendered welcome) so it always comes from chat.html
+        allMessages.forEach((msg, index) => {
+            if (index === 0) return;
             const isUser = msg.classList.contains('user');
             const messageBody = msg.querySelector('.message-body');
             const content = isUser

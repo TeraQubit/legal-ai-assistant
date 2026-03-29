@@ -19,8 +19,9 @@ public class RoutingWorkflow {
     private final ChatModel chatModel;
 
     private static final String ROUTING_SYSTEM_PROMPT = """
-        You are a routing classifier for a Legal AI Assistant system. Your job is to analyze
-        user queries and determine which specialized agent should handle them.
+        You are a routing classifier for a Legal AI Assistant system focused on business and
+        employment law. Your job is to analyze user queries and determine which specialized
+        agent should handle them.
 
         Available agents:
         1. LEGAL_RESEARCH - For queries about case law, statutes, regulations, legal precedents,
@@ -35,20 +36,106 @@ public class RoutingWorkflow {
            letters, agreements, notices, or any legal correspondence.
            Keywords: draft, write, create, prepare, template, letter, notice, document
 
-        4. GENERAL_LEGAL - For general legal questions, explanations of legal concepts,
-           rights inquiries, process questions, and anything that doesn't fit other categories.
-           Keywords: what is, how does, explain, rights, process, general question
+        4. GENERAL_LEGAL - For general questions about business and employment law topics.
+           Keywords: business formation, LLC, corporation, employment, termination, wages,
+           discrimination, workplace, rights, contract basics, trademark, compliance,
+           what is, how does, explain, process, general question
+
+        Note: If the query is about a topic outside business and employment (e.g., family law,
+        criminal law, immigration), still route to GENERAL_LEGAL — the agent will handle the
+        scope decline.
 
         Respond with ONLY the agent type name in uppercase, nothing else.
         Examples:
         - "What does force majeure mean?" -> GENERAL_LEGAL
         - "Can you review this NDA?" -> CONTRACT_ANALYSIS
-        - "Find cases about copyright infringement" -> LEGAL_RESEARCH
+        - "Find cases about copyright infringement in employment?" -> LEGAL_RESEARCH
         - "Draft an employment agreement" -> DOCUMENT_DRAFTING
+        - "How do I form an LLC?" -> GENERAL_LEGAL
+        - "What are my rights if I'm wrongfully terminated?" -> GENERAL_LEGAL
+        """;
+
+    private static final String SCOPE_CHECK_SYSTEM_PROMPT = """
+        You are a scope classifier for a Legal AI Assistant that specializes exclusively in
+        business and employment law.
+
+        IN-SCOPE topics:
+        EMPLOYMENT: termination, wrongful dismissal, wages, overtime, compensation,
+          workplace discrimination, harassment, employee rights, leave policies (sick leave,
+          FMLA, family leave), workplace safety (OSHA), non-compete agreements, NDA in
+          employment context, unemployment benefits, worker classification (employee vs contractor)
+        BUSINESS: LLCs, corporations, partnerships, sole proprietorships, contracts, agreements,
+          intellectual property basics (trademarks, copyrights, patents), business compliance,
+          licensing, commercial leases, business disputes, business formation, small business
+          regulations, general business tax concepts
+
+        OUT-OF-SCOPE topics:
+        - Family law (divorce, child custody, adoption, alimony)
+        - Criminal law (criminal defense, DUI, assault charges, criminal records)
+        - Immigration law (visas, green cards, deportation, citizenship)
+        - Residential landlord-tenant law (not commercial leases)
+        - Personal injury (car accidents, slip and fall, medical malpractice)
+        - Estate planning (wills, trusts, probate, inheritance)
+        - Personal bankruptcy
+        - Non-legal topics (weather, jokes, cooking, sports, etc.)
+
+        Respond in EXACTLY this format (one line, no other text):
+        CATEGORY|TOPIC_HINT
+
+        Where CATEGORY is one of: BUSINESS, EMPLOYMENT, OUT_OF_SCOPE
+        And TOPIC_HINT is a brief phrase (2-5 words) naming the topic.
+
+        Examples:
+        - "Can I sue for wrongful termination?" -> EMPLOYMENT|wrongful termination
+        - "How do I form an LLC?" -> BUSINESS|LLC formation
+        - "I need a divorce" -> OUT_OF_SCOPE|family law / divorce
+        - "What happens if I get a DUI?" -> OUT_OF_SCOPE|criminal law / DUI
+        - "How do I get a visa?" -> OUT_OF_SCOPE|immigration law
+        - "What's the weather today?" -> OUT_OF_SCOPE|non-legal topic
+        - "Tell me a joke" -> OUT_OF_SCOPE|non-legal topic
         """;
 
     public RoutingWorkflow(ChatModel chatModel) {
         this.chatModel = chatModel;
+    }
+
+    /**
+     * Classifies the user input against the supported business/employment scope.
+     * Also detects non-legal questions and classifies them as OUT_OF_SCOPE.
+     */
+    public ScopeResult checkScope(String userInput) {
+        log.debug("Checking scope for: {}", truncate(userInput, 100));
+        try {
+            Prompt prompt = new Prompt(List.of(
+                new SystemMessage(SCOPE_CHECK_SYSTEM_PROMPT),
+                new UserMessage(userInput)
+            ));
+            String raw = chatModel.call(prompt)
+                .getResult()
+                .getOutput()
+                .getText()
+                .trim();
+
+            log.debug("Scope classifier raw response: {}", raw);
+            return parseScopeResult(raw);
+        } catch (Exception e) {
+            log.error("Scope check failed, treating as in-scope: {}", e.getMessage());
+            // Fail open — don't block the user if classification fails
+            return ScopeResult.inScope("BUSINESS", "");
+        }
+    }
+
+    private ScopeResult parseScopeResult(String raw) {
+        // Expected format: CATEGORY|TOPIC_HINT
+        String[] parts = raw.split("\\|", 2);
+        String category = parts[0].trim().toUpperCase().replaceAll("[^A-Z_]", "");
+        String topicHint = parts.length > 1 ? parts[1].trim() : "";
+
+        return switch (category) {
+            case "EMPLOYMENT" -> ScopeResult.inScope("EMPLOYMENT", topicHint);
+            case "BUSINESS"   -> ScopeResult.inScope("BUSINESS",   topicHint);
+            default           -> ScopeResult.outOfScope(topicHint);
+        };
     }
 
     public AgentType route(String userInput) {

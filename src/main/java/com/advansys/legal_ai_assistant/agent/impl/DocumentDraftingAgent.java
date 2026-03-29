@@ -43,6 +43,13 @@ public class DocumentDraftingAgent extends AbstractLegalAgent {
         - Note jurisdiction-specific requirements when relevant
         - Always recommend review by a licensed attorney before execution
 
+        SCOPE RESTRICTION: You are limited to drafting business and employment-related documents
+        only (e.g., employment contracts, NDAs, business agreements, corporate documents,
+        compliance notices). If a user requests drafting of documents outside this scope (family
+        law documents, criminal defense filings, immigration forms, etc.), politely explain that
+        you specialize in business and employment document drafting and recommend consulting a
+        specialized professional.
+
         Format documents professionally with proper numbering, headings, and structure.
         When discussing or explaining a document (rather than drafting one), use markdown
         headings, bold key terms, and organized bullet points for clarity.

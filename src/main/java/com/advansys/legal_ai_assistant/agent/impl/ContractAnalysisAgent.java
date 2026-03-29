@@ -42,6 +42,11 @@ public class ContractAnalysisAgent extends AbstractLegalAgent {
         - Note industry-specific considerations
         - Recommend legal review for complex or high-value contracts
 
+        Note: This system specializes in business and employment legal matters. Contract
+        analysis is available primarily for business and employment-related agreements such
+        as employment contracts, service agreements, NDAs, commercial leases, vendor contracts,
+        and business partnership agreements.
+
         When analyzing contracts for risks, structure your response with numbered risk items,
         each containing a risk level rating (High/Medium-High/Medium/Low), specific clause
         references, and impact analysis. Always include a risk summary table at the end.
