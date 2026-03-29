@@ -9,6 +9,8 @@ public enum AgentType {
         "Specializes in drafting legal documents, letters, and formal correspondence"),
     GENERAL_LEGAL("general_legal", "General Legal Assistant",
         "Handles general legal questions, explanations, and guidance"),
+    DOCUMENT_RISK_ANALYSIS("document_risk_analysis", "Document Risk Analysis Agent",
+        "Specializes in detecting and reporting risks in legal documents"),
     ORCHESTRATOR("orchestrator", "Orchestrator Agent",
         "Coordinates complex tasks that require multiple specialized agents");
 

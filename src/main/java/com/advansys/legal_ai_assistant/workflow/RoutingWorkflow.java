@@ -41,6 +41,13 @@ public class RoutingWorkflow {
            discrimination, workplace, rights, contract basics, trademark, compliance,
            what is, how does, explain, process, general question
 
+        5. DOCUMENT_RISK_ANALYSIS - For requests to identify, detect, or assess risks in legal
+           documents, uploaded files, or pasted legal text. Includes risk reports, risk summaries,
+           red flag detection, and analysis of potential issues or concerns.
+           Keywords: risk, risks, risk analysis, risk assessment, detect risks, identify risks,
+           flag risks, red flags, potential issues, concerns, risky clauses, risk report,
+           what are the risks
+
         Note: If the query is about a topic outside business and employment (e.g., family law,
         criminal law, immigration), still route to GENERAL_LEGAL — the agent will handle the
         scope decline.
@@ -53,6 +60,9 @@ public class RoutingWorkflow {
         - "Draft an employment agreement" -> DOCUMENT_DRAFTING
         - "How do I form an LLC?" -> GENERAL_LEGAL
         - "What are my rights if I'm wrongfully terminated?" -> GENERAL_LEGAL
+        - "What are the risks in this document?" -> DOCUMENT_RISK_ANALYSIS
+        - "Identify risks in this contract" -> DOCUMENT_RISK_ANALYSIS
+        - "Are there any red flags?" -> DOCUMENT_RISK_ANALYSIS
         """;
 
     private static final String SCOPE_CHECK_SYSTEM_PROMPT = """
@@ -67,7 +77,8 @@ public class RoutingWorkflow {
         BUSINESS: LLCs, corporations, partnerships, sole proprietorships, contracts, agreements,
           intellectual property basics (trademarks, copyrights, patents), business compliance,
           licensing, commercial leases, business disputes, business formation, small business
-          regulations, general business tax concepts
+          regulations, general business tax concepts, document risk analysis, risk detection,
+          risk assessment of business/employment documents
 
         OUT-OF-SCOPE topics:
         - Family law (divorce, child custody, adoption, alimony)
@@ -178,6 +189,7 @@ public class RoutingWorkflow {
         if (cleaned.contains("RESEARCH")) return AgentType.LEGAL_RESEARCH;
         if (cleaned.contains("CONTRACT")) return AgentType.CONTRACT_ANALYSIS;
         if (cleaned.contains("DRAFT")) return AgentType.DOCUMENT_DRAFTING;
+        if (cleaned.contains("RISK")) return AgentType.DOCUMENT_RISK_ANALYSIS;
 
         return AgentType.GENERAL_LEGAL;
     }

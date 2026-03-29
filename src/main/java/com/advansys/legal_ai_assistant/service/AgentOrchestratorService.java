@@ -74,12 +74,15 @@ public class AgentOrchestratorService {
 
         try {
             // Scope check: reject queries outside business/employment focus
-            ScopeResult scopeResult = routingWorkflow.checkScope(userInput);
-            if (!scopeResult.inScope() && !isLikelyFollowUp(history)) {
-                String declineMessage = buildDeclineMessage(scopeResult);
-                chatMemory.add(sessionId, List.of(new AssistantMessage(declineMessage)));
-                return AgentResponse.success(declineMessage, AgentType.GENERAL_LEGAL,
-                    Map.of("scopeFiltered", "true"));
+            // Skip scope check for risk-related queries — risk analysis is always in-scope
+            if (!containsRiskKeywords(userInput)) {
+                ScopeResult scopeResult = routingWorkflow.checkScope(userInput);
+                if (!scopeResult.inScope() && !isLikelyFollowUp(history)) {
+                    String declineMessage = buildDeclineMessage(scopeResult);
+                    chatMemory.add(sessionId, List.of(new AssistantMessage(declineMessage)));
+                    return AgentResponse.success(declineMessage, AgentType.GENERAL_LEGAL,
+                        Map.of("scopeFiltered", "true"));
+                }
             }
 
             // Check if this is a complex query requiring multiple agents
@@ -144,11 +147,14 @@ public class AgentOrchestratorService {
         log.info("[ORCHESTRATOR] Retrieved {} messages from history", history.size());
 
         // Scope check: reject queries outside business/employment focus
-        ScopeResult scopeResult = routingWorkflow.checkScope(userInput);
-        if (!scopeResult.inScope() && !isLikelyFollowUp(history)) {
-            String declineMessage = buildDeclineMessage(scopeResult);
-            chatMemory.add(sessionId, List.of(new AssistantMessage(declineMessage)));
-            return Flux.just(declineMessage);
+        // Skip scope check for risk-related queries — risk analysis is always in-scope
+        if (!containsRiskKeywords(userInput)) {
+            ScopeResult scopeResult = routingWorkflow.checkScope(userInput);
+            if (!scopeResult.inScope() && !isLikelyFollowUp(history)) {
+                String declineMessage = buildDeclineMessage(scopeResult);
+                chatMemory.add(sessionId, List.of(new AssistantMessage(declineMessage)));
+                return Flux.just(declineMessage);
+            }
         }
 
         // For streaming, always use simple routing (complex tasks don't stream well)
@@ -258,6 +264,12 @@ public class AgentOrchestratorService {
      *
      * @param history conversation history including the current user message
      */
+    private boolean containsRiskKeywords(String userInput) {
+        if (userInput == null) return false;
+        String lower = userInput.toLowerCase();
+        return lower.contains("risk") || lower.contains("red flag");
+    }
+
     private boolean isLikelyFollowUp(List<Message> history) {
         if (history == null || history.size() < 3) {
             return false;

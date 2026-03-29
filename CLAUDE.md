@@ -20,6 +20,8 @@ Auto-generated from all feature plans. Last updated: 2026-01-27
 - N/A (localStorage for conversation history — existing) (010-markdown-rendering)
 - Java 25 with Spring Boot 3.5.9 + Spring AI 1.1.0, OpenAI GPT (via Spring AI ChatModel), Thymeleaf (011-business-employment-qa)
 - PostgreSQL 16 with pgvector (existing, no changes needed) (011-business-employment-qa)
+- Java 25 with Spring Boot 3.5.9 + Spring AI 1.1.0, OpenAI GPT (via Spring AI ChatModel), Spring AI Tika Document Reader, Thymeleaf (012-document-risk-detection)
+- PostgreSQL 16 with pgvector (existing, no changes); in-memory SessionDocumentStore for uploaded documents (012-document-risk-detection)
 
 - Java 25 + Spring Boot 3.5.9, Spring AI 1.1.0, PostgreSQL, pgvector (002-contract-analysis-engine)
 
@@ -39,9 +41,9 @@ tests/
 Java 25: Follow standard conventions
 
 ## Recent Changes
+- 012-document-risk-detection: Added Java 25 with Spring Boot 3.5.9 + Spring AI 1.1.0, OpenAI GPT (via Spring AI ChatModel), Spring AI Tika Document Reader, Thymeleaf
 - 011-business-employment-qa: Added Java 25 with Spring Boot 3.5.9 + Spring AI 1.1.0, OpenAI GPT (via Spring AI ChatModel), Thymeleaf
 - 010-markdown-rendering: Added JavaScript (ES2020+, browser-native) — no build step + marked.js 11.1.1 (CDN), highlight.js 11.9.0 (CDN), DOMPurify 3.2.4 (CDN)
-- 009-response-rendering: Added JavaScript (ES2020+, browser-native), CSS3, HTML5 + marked.js v11.1.1 (existing), highlight.js v11.9.0 (existing), DOMPurify v3.x (new CDN addition)
 
 
 <!-- MANUAL ADDITIONS START -->

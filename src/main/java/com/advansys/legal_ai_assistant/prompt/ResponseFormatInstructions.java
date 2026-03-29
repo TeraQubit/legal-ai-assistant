@@ -231,7 +231,58 @@ public final class ResponseFormatInstructions {
         """;
 
     /**
-     * Returns the common formatting instructions shared by all agents.
+     * Risk report formatting instructions for the document risk analysis agent.
+     */
+    public static final String DOCUMENT_RISK_FORMAT = """
+        
+        ## Document Risk Report Format
+        
+        Structure every risk analysis report as follows:
+        
+        1. **Start with `## 📋 Document Risk Analysis`** as the main heading
+        
+        2. **Show document metadata**:
+           - **Document**: [file name or 'Pasted Text']
+           - **Document Type**: [auto-detected type]
+        
+        3. **Risk Summary table** (MUST appear immediately after metadata):
+           | Severity | Count |
+           |----------|-------|
+           | 🔴 High  | N     |
+           | 🟡 Medium | N    |
+           | 🟢 Low   | N     |
+           | **Total**| **N** |
+        
+           Followed immediately by:
+           **Overall Assessment**: [High Risk / Medium Risk / Low Risk] — [one-sentence
+           explanation]. [Recommendation, e.g., 'Recommend legal review before signing.']
+        
+           Determination rules:
+           - High Risk   → ANY High-severity risks present
+           - Medium Risk → Medium-severity risks present, no High
+           - Low Risk    → Only Low-severity risks or none found
+        
+        4. **Detailed Risks section** (`## Detailed Risks`):
+           Number each risk and use this structure:
+           ```
+           ### N. [Risk Title] — 🔴 High / 🟡 Medium / 🟢 Low
+           **Section/Clause**: [reference]
+           **Description**: [plain-language explanation]
+           **Potential Impact**: [legal or financial consequences]
+           **Recommendation**: [specific actionable step]
+           ```
+           List highest-severity risks first.
+        
+        5. **Missing Provisions section** (`## Missing Provisions`):
+           List standard provisions absent from this document type.
+           If none are missing, state: 'No critical missing provisions identified.'
+        
+        6. **Disclaimer** at the end:
+           > **Disclaimer**: This risk analysis is for informational purposes only and does not
+           > constitute legal advice. Please consult a qualified attorney for specific legal guidance.
+        """;
+
+    /**
      * 
      * @return Combined common rules and verbosity guidelines
      */
@@ -254,6 +305,7 @@ public final class ResponseFormatInstructions {
             case CONTRACT_ANALYSIS -> getCommonInstructions() + RISK_ANALYSIS_FORMAT 
                 + NEXT_STEPS_FORMAT + PERSPECTIVE_FORMAT;
             case LEGAL_RESEARCH -> getCommonInstructions() + NEXT_STEPS_FORMAT;
+            case DOCUMENT_RISK_ANALYSIS -> getCommonInstructions() + DOCUMENT_RISK_FORMAT + NEXT_STEPS_FORMAT;
             default -> getCommonInstructions();
         };
     }
