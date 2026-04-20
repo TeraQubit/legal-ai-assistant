@@ -58,6 +58,10 @@ services:
       REDIS_HOST: host.docker.internal
       # Spring profile
       SPRING_PROFILES_ACTIVE: docker
+      # OpenAI (required for Spring AI)
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      # Google Gemini (required for default PDF extraction strategy)
+      GOOGLE_AI_GEMINI_API_KEY: ${GOOGLE_AI_GEMINI_API_KEY}
     restart: unless-stopped
 
   prometheus:
