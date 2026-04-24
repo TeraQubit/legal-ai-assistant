@@ -1,0 +1,324 @@
+openapi: 3.0.3
+info:
+  title: Bilingual Legal Document Analysis API
+  version: 0.1.0
+  description: >
+    New and extended endpoints for feature 013-bilingual-legal-analysis.
+    All endpoints below are authenticated via the existing session cookie
+    (and/or JWT bearer) mechanisms — no new auth surface is introduced.
+    The `outputLanguage` query parameter defaults to `EN` when omitted,
+    preserving behavior of existing clients.
+
+servers:
+  - url: http://localhost:8080
+    description: Local development
+
+tags:
+  - name: session-documents
+    description: Session document lifecycle, extended for bilingual analysis.
+  - name: bilingual-analysis
+    description: New summary / risk / classification endpoints.
+  - name: chat
+    description: Existing chat endpoint, extended with outputLanguage support.
+
+paths:
+  /api/session/documents/upload:
+    post:
+      tags: [session-documents]
+      summary: Upload a document (extended with classification)
+      description: >
+        Same contract as before, but the response now includes a `classification`
+        object with detected language, detected document type, confidence, and an
+        optional `banner` message when the document type is `OTHER`.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, sessionId]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                sessionId:
+                  type: string
+                extractionStrategy:
+                  type: string
+                  enum: [auto, tika, claude, openai, gemini]
+      responses:
+        "200":
+          description: Upload succeeded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionDocumentUploadResponse"
+        "400":
+          description: Validation error (empty file, unsupported format, OCR below threshold)
+        "401":
+          description: Unauthenticated
+
+  /api/session/documents/{documentId}/classification:
+    patch:
+      tags: [session-documents]
+      summary: Override the detected document type
+      description: >
+        Allows the user to override the system's document-type classification.
+        Invalidates any cached summaries and risk reports for this document
+        whose cache key included the prior type.
+      parameters:
+        - in: path
+          name: documentId
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [documentType]
+              properties:
+                documentType:
+                  $ref: "#/components/schemas/DocumentType"
+      responses:
+        "200":
+          description: Override applied
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocumentClassification"
+        "404":
+          description: Document not found
+
+  /api/session/documents/{documentId}/summary:
+    post:
+      tags: [bilingual-analysis]
+      summary: Generate a structured summary of the document
+      parameters:
+        - in: path
+          name: documentId
+          required: true
+          schema: { type: string, format: uuid }
+        - in: query
+          name: outputLanguage
+          required: false
+          schema:
+            $ref: "#/components/schemas/LanguageCode"
+            default: EN
+      responses:
+        "200":
+          description: Summary generated (may be cached)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BilingualSummaryResponse"
+        "404":
+          description: Document not found
+        "409":
+          description: Document not yet in READY state (classification/embedding still running)
+
+  /api/session/documents/{documentId}/risks:
+    post:
+      tags: [bilingual-analysis]
+      summary: Generate a severity-ranked risk report for the document
+      parameters:
+        - in: path
+          name: documentId
+          required: true
+          schema: { type: string, format: uuid }
+        - in: query
+          name: outputLanguage
+          required: false
+          schema:
+            $ref: "#/components/schemas/LanguageCode"
+            default: EN
+      responses:
+        "200":
+          description: Risk report generated (may be cached)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RiskReportResponse"
+        "404":
+          description: Document not found
+        "409":
+          description: Document not yet in READY state
+
+  /api/chat/stream:
+    post:
+      tags: [chat]
+      summary: Streaming chat endpoint (extended with outputLanguage)
+      description: >
+        Existing SSE streaming chat. The new `outputLanguage` parameter controls
+        the language of the assistant's answer regardless of the question's language.
+      parameters:
+        - in: query
+          name: outputLanguage
+          required: false
+          schema:
+            $ref: "#/components/schemas/LanguageCode"
+            default: EN
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sessionId, message]
+              properties:
+                sessionId: { type: string }
+                message:   { type: string }
+      responses:
+        "200":
+          description: Server-Sent Events stream of answer chunks
+          content:
+            text/event-stream: {}
+
+components:
+  schemas:
+    LanguageCode:
+      type: string
+      enum: [EN, AR]
+
+    DocumentType:
+      type: string
+      enum: [INVESTMENT, CONTRACT, NDA, OTHER]
+
+    Severity:
+      type: string
+      enum: [HIGH, MEDIUM, LOW]
+
+    OverallAssessment:
+      type: string
+      enum: [HIGH_RISK, MEDIUM_RISK, LOW_RISK]
+
+    DocumentClassification:
+      type: object
+      required: [detectedLanguage, detectedType, confidence, userOverridable]
+      properties:
+        detectedLanguage: { $ref: "#/components/schemas/LanguageCode" }
+        detectedType:     { $ref: "#/components/schemas/DocumentType" }
+        confidence:       { type: number, minimum: 0, maximum: 1 }
+        userOverridable:  { type: boolean }
+        banner:           { type: string, nullable: true }
+
+    SessionDocumentUploadResponse:
+      type: object
+      required: [documentId, fileName, status]
+      properties:
+        documentId:    { type: string, format: uuid }
+        fileName:      { type: string }
+        status:        { type: string, enum: [UPLOADED, PARSED, CLASSIFIED, READY, FAILED] }
+        classification:
+          $ref: "#/components/schemas/DocumentClassification"
+        ocrConfidence: { type: number, minimum: 0, maximum: 1, nullable: true }
+        message:       { type: string, nullable: true }
+
+    Party:
+      type: object
+      required: [name, role]
+      properties:
+        name: { type: string }
+        role: { type: string }
+
+    MonetaryAmount:
+      type: object
+      required: [label, amount]
+      properties:
+        label:    { type: string }
+        amount:   { type: string }
+        currency: { type: string, nullable: true }
+
+    NotableClause:
+      type: object
+      required: [title, summary]
+      properties:
+        title:          { type: string }
+        summary:        { type: string }
+        sourceLocation: { type: string, nullable: true }
+
+    BilingualSummaryResponse:
+      type: object
+      required:
+        - documentId
+        - outputLanguage
+        - documentType
+        - parties
+        - monetaryAmounts
+        - keyObligations
+        - notableClauses
+        - markdown
+        - disclaimer
+        - generatedAt
+      properties:
+        documentId:                { type: string, format: uuid }
+        outputLanguage:            { $ref: "#/components/schemas/LanguageCode" }
+        documentType:              { $ref: "#/components/schemas/DocumentType" }
+        classificationConfidence:  { type: number, minimum: 0, maximum: 1 }
+        bannerMessage:             { type: string, nullable: true }
+        parties:                   { type: array, items: { $ref: "#/components/schemas/Party" } }
+        effectiveDate:             { type: string, format: date, nullable: true }
+        terminationDate:           { type: string, format: date, nullable: true }
+        termDescription:           { type: string, nullable: true }
+        monetaryAmounts:           { type: array, items: { $ref: "#/components/schemas/MonetaryAmount" } }
+        governingLaw:              { type: string, nullable: true }
+        keyObligations:            { type: array, items: { type: string } }
+        notableClauses:            { type: array, items: { $ref: "#/components/schemas/NotableClause" } }
+        markdown:                  { type: string }
+        disclaimer:                { type: string }
+        generatedAt:               { type: string, format: date-time }
+
+    RiskFinding:
+      type: object
+      required: [id, severity, category, title, quotedSourcePassage, sourceLocation, explanation]
+      properties:
+        id:                  { type: string }
+        severity:            { $ref: "#/components/schemas/Severity" }
+        category:            { type: string }
+        title:               { type: string }
+        quotedSourcePassage: { type: string }
+        sourceLocation:      { type: string }
+        explanation:         { type: string }
+        mitigation:          { type: string, nullable: true }
+
+    RiskReportResponse:
+      type: object
+      required:
+        - documentId
+        - outputLanguage
+        - documentType
+        - findings
+        - summaryCounts
+        - overallAssessment
+        - overallAssessmentExplanation
+        - markdown
+        - disclaimer
+        - generatedAt
+      properties:
+        documentId:                   { type: string, format: uuid }
+        outputLanguage:               { $ref: "#/components/schemas/LanguageCode" }
+        documentType:                 { $ref: "#/components/schemas/DocumentType" }
+        findings:                     { type: array, items: { $ref: "#/components/schemas/RiskFinding" } }
+        summaryCounts:
+          type: object
+          required: [high, medium, low, total]
+          properties:
+            high:   { type: integer, minimum: 0 }
+            medium: { type: integer, minimum: 0 }
+            low:    { type: integer, minimum: 0 }
+            total:  { type: integer, minimum: 0 }
+        overallAssessment:            { $ref: "#/components/schemas/OverallAssessment" }
+        overallAssessmentExplanation: { type: string }
+        markdown:                     { type: string }
+        disclaimer:                   { type: string }
+        generatedAt:                  { type: string, format: date-time }
+
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: SESSION
+
+security:
+  - sessionCookie: []

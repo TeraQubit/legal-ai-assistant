@@ -4,6 +4,7 @@ import com.advansys.legal_ai_assistant.agent.AgentResponse;
 import com.advansys.legal_ai_assistant.agent.AgentType;
 import com.advansys.legal_ai_assistant.agent.LegalAgent;
 import com.advansys.legal_ai_assistant.cache.CachedAgentService;
+import com.advansys.legal_ai_assistant.dto.LanguageCode;
 import com.advansys.legal_ai_assistant.memory.MemoryManager;
 import com.advansys.legal_ai_assistant.memory.UnifiedContext;
 import com.advansys.legal_ai_assistant.workflow.OrchestratorWorkersWorkflow;
@@ -205,9 +206,84 @@ public class AgentOrchestratorService {
             });
     }
 
+    public Flux<String> streamRequest(String sessionId, String userInput, LanguageCode outputLanguage) {
+        if (outputLanguage == null) {
+            return streamRequest(sessionId, userInput);
+        }
+
+        log.info("[ORCHESTRATOR] ===== BILINGUAL STREAM REQUEST START (lang={}) =====", outputLanguage);
+        log.info("[ORCHESTRATOR] Session: {}, Input: {}", sessionId, truncate(userInput, 100));
+
+        chatMemory.add(sessionId, List.of(new UserMessage(userInput)));
+        List<Message> history = chatMemory.get(sessionId);
+
+        if (!containsRiskKeywords(userInput)) {
+            ScopeResult scopeResult = routingWorkflow.checkScope(userInput);
+            if (!scopeResult.inScope() && !isLikelyFollowUp(history)) {
+                String declineMessage = buildDeclineMessage(scopeResult, outputLanguage);
+                chatMemory.add(sessionId, List.of(new AssistantMessage(declineMessage)));
+                return Flux.just(declineMessage);
+            }
+        }
+
+        AgentType targetAgent = routingWorkflow.route(userInput);
+        log.info("[ORCHESTRATOR] Routing to agent: {}", targetAgent.getDisplayName());
+
+        LegalAgent agent = agents.get(targetAgent);
+        if (agent == null) {
+            agent = agents.get(AgentType.GENERAL_LEGAL);
+        }
+
+        List<Message> historyWithoutCurrent = history.subList(0, Math.max(0, history.size() - 1));
+        List<Message> messagesWithContext = buildContextualMessages(sessionId, userInput, historyWithoutCurrent);
+
+        StringBuilder responseBuilder = new StringBuilder();
+        final AgentType finalAgentType = agent.getAgentType();
+
+        return agent.processStream(userInput, messagesWithContext, outputLanguage)
+            .doOnSubscribe(s -> log.info("[ORCHESTRATOR] ===== AGENT STREAM SUBSCRIBED for session: {} =====", sessionId))
+            .doOnNext(chunk -> {
+                if (chunk != null) responseBuilder.append(chunk);
+            })
+            .doOnComplete(() -> {
+                String finalResponse = postProcessBidi(responseBuilder.toString(), outputLanguage);
+                chatMemory.add(sessionId, List.of(new AssistantMessage(finalResponse)));
+            })
+            .doOnError(e -> log.error("[ORCHESTRATOR] Stream error for session {}: {}", sessionId, e.getMessage(), e));
+    }
+
+    /**
+     * Post-processes Arabic responses to wrap English source quotes in bdi tags.
+     */
+    private String postProcessBidi(String text, LanguageCode outputLanguage) {
+        if (outputLanguage != LanguageCode.AR || text == null) {
+            return text;
+        }
+        // Wrap English quoted passages (inside > blockquotes) in <bdi> for correct bidi
+        return text.replaceAll("(?m)^(> )(.+)$", "$1<bdi>$2</bdi>");
+    }
+
+    private String buildDeclineMessage(ScopeResult scopeResult, LanguageCode outputLanguage) {
+        if (outputLanguage == LanguageCode.AR) {
+            String topicSection = (scopeResult.topicHint() != null && !scopeResult.topicHint().isBlank())
+                ? "للأسئلة المتعلقة بـ **" + scopeResult.topicHint() + "**، أنصح باستشارة محامٍ متخصص.\n\n"
+                : "أنصح باستشارة محامٍ متخصص يمكنه تقديم التوجيه المناسب.\n\n";
+            return "أقدر سؤالك، لكنه خارج نطاق تخصصي الحالي. "
+                + "أنا متخصص في المواضيع القانونية المتعلقة بـ **الأعمال** و**التوظيف**.\n\n"
+                + topicSection
+                + "إذا كانت لديك أسئلة حول تأسيس الشركات أو العقود أو حقوق العمال أو قانون العمل، يسعدني المساعدة!";
+        }
+        return buildDeclineMessage(scopeResult);
+    }
+
     public Flux<String> streamRequest(String sessionId, UUID userId, String userInput) {
         String userSessionId = SessionIdUtils.buildUserSessionId(userId, sessionId);
         return streamRequest(userSessionId, userInput);
+    }
+
+    public Flux<String> streamRequest(String sessionId, UUID userId, String userInput, LanguageCode outputLanguage) {
+        String userSessionId = SessionIdUtils.buildUserSessionId(userId, sessionId);
+        return streamRequest(userSessionId, userInput, outputLanguage);
     }
 
     public AgentType getRouteForQuery(String userInput) {

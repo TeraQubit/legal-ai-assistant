@@ -104,6 +104,11 @@ public class RoutingWorkflow {
         - "How do I get a visa?" -> OUT_OF_SCOPE|immigration law
         - "What's the weather today?" -> OUT_OF_SCOPE|non-legal topic
         - "Tell me a joke" -> OUT_OF_SCOPE|non-legal topic
+        - "هل يمكنني رفع دعوى فصل تعسفي؟" -> EMPLOYMENT|wrongful termination
+        - "كيف أؤسس شركة ذات مسؤولية محدودة؟" -> BUSINESS|LLC formation
+        - "ما هي حقوقي كموظف؟" -> EMPLOYMENT|employee rights
+        - "أريد مراجعة عقد عمل" -> EMPLOYMENT|employment contract review
+        - "ما هي شروط الاستثمار؟" -> BUSINESS|investment terms
         """;
 
     public RoutingWorkflow(ChatModel chatModel) {

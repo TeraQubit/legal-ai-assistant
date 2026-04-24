@@ -11,6 +11,8 @@ public enum AgentType {
         "Handles general legal questions, explanations, and guidance"),
     DOCUMENT_RISK_ANALYSIS("document_risk_analysis", "Document Risk Analysis Agent",
         "Specializes in detecting and reporting risks in legal documents"),
+    BILINGUAL_SUMMARY("bilingual_summary", "Bilingual Summary Agent",
+        "Generates structured bilingual summaries of legal documents in English or Arabic"),
     ORCHESTRATOR("orchestrator", "Orchestrator Agent",
         "Coordinates complex tasks that require multiple specialized agents");
 

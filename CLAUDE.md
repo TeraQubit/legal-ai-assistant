@@ -22,6 +22,8 @@ Auto-generated from all feature plans. Last updated: 2026-01-27
 - PostgreSQL 16 with pgvector (existing, no changes needed) (011-business-employment-qa)
 - Java 25 with Spring Boot 3.5.9 + Spring AI 1.1.0, OpenAI GPT (via Spring AI ChatModel), Spring AI Tika Document Reader, Thymeleaf (012-document-risk-detection)
 - PostgreSQL 16 with pgvector (existing, no changes); in-memory SessionDocumentStore for uploaded documents (012-document-risk-detection)
+- Java 25 (existing project — Spring Boot 3.5.9-SNAPSHOT) + Spring AI 1.1.0 (ChatModel abstraction; OpenAI GPT-4o already wired as `primaryChatModel`); Spring Web, Spring Data JPA, Spring Session Redis, Spring Cache (Redis); marked.js + highlight.js + DOMPurify for front-end markdown rendering (existing); Thymeleaf for server-rendered pages (existing) (013-bilingual-legal-analysis)
+- PostgreSQL 16 with pgvector (existing; used for embeddings + `SessionDocument`), Redis 7 (existing; session + cache). No schema changes required beyond additive columns on `SessionDocument`. (013-bilingual-legal-analysis)
 
 - Java 25 + Spring Boot 3.5.9, Spring AI 1.1.0, PostgreSQL, pgvector (002-contract-analysis-engine)
 
@@ -41,9 +43,9 @@ tests/
 Java 25: Follow standard conventions
 
 ## Recent Changes
+- 013-bilingual-legal-analysis: Added Java 25 (existing project — Spring Boot 3.5.9-SNAPSHOT) + Spring AI 1.1.0 (ChatModel abstraction; OpenAI GPT-4o already wired as `primaryChatModel`); Spring Web, Spring Data JPA, Spring Session Redis, Spring Cache (Redis); marked.js + highlight.js + DOMPurify for front-end markdown rendering (existing); Thymeleaf for server-rendered pages (existing)
 - 012-document-risk-detection: Added Java 25 with Spring Boot 3.5.9 + Spring AI 1.1.0, OpenAI GPT (via Spring AI ChatModel), Spring AI Tika Document Reader, Thymeleaf
 - 011-business-employment-qa: Added Java 25 with Spring Boot 3.5.9 + Spring AI 1.1.0, OpenAI GPT (via Spring AI ChatModel), Thymeleaf
-- 010-markdown-rendering: Added JavaScript (ES2020+, browser-native) — no build step + marked.js 11.1.1 (CDN), highlight.js 11.9.0 (CDN), DOMPurify 3.2.4 (CDN)
 
 
 <!-- MANUAL ADDITIONS START -->

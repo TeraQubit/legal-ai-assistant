@@ -2,6 +2,9 @@ package com.advansys.legal_ai_assistant.agent.impl;
 
 import com.advansys.legal_ai_assistant.agent.AbstractLegalAgent;
 import com.advansys.legal_ai_assistant.agent.AgentType;
+import com.advansys.legal_ai_assistant.dto.DocumentType;
+import com.advansys.legal_ai_assistant.dto.LanguageCode;
+import com.advansys.legal_ai_assistant.prompt.LegalTerminologyGlossary;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.stereotype.Component;
 
@@ -190,5 +193,42 @@ public class DocumentRiskAnalysisAgent extends AbstractLegalAgent {
     @Override
     public String getSystemPrompt() {
         return SYSTEM_PROMPT;
+    }
+
+    public String getBilingualRiskPrompt(LanguageCode outputLanguage, DocumentType documentType) {
+        String lang = (outputLanguage == LanguageCode.AR) ? "Arabic (العربية)" : "English";
+        String typeLabel = (documentType != null) ? documentType.name() : "GENERAL";
+        return """
+            You are a bilingual legal risk analysis expert. Analyze the provided document for legal risks.
+            Output language: %s
+            Document type: %s
+
+            Return a JSON object with this exact structure:
+            {
+              "findings": [
+                {
+                  "id": "R1",
+                  "severity": "HIGH" | "MEDIUM" | "LOW",
+                  "category": "string (e.g., Termination, Liability, Compliance)",
+                  "title": "string",
+                  "quotedSourcePassage": "string (exact quote from document)",
+                  "sourceLocation": "string (section/clause reference)",
+                  "explanation": "string (detailed explanation of the risk)",
+                  "mitigation": "string (recommended action)"
+                }
+              ]
+            }
+
+            CRITICAL RULES:
+            - All text fields in the findings MUST be in %s
+            - Identify ALL material risks — do not skip any
+            - For each risk, quote the exact source passage from the document
+            - Order findings by severity: HIGH first, then MEDIUM, then LOW
+            - Use precise legal terminology
+            %s
+            """.formatted(lang, typeLabel, lang,
+                outputLanguage == LanguageCode.AR
+                    ? "- Use right-to-left text direction\n            - " + LegalTerminologyGlossary.formatAsSystemPrompt()
+                    : "");
     }
 }

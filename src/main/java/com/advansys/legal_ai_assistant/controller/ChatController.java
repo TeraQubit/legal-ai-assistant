@@ -3,6 +3,7 @@ package com.advansys.legal_ai_assistant.controller;
 import com.advansys.legal_ai_assistant.cache.CachedChatService;
 import com.advansys.legal_ai_assistant.dto.ChatRequest;
 import com.advansys.legal_ai_assistant.dto.ChatResponse;
+import com.advansys.legal_ai_assistant.dto.LanguageCode;
 import com.advansys.legal_ai_assistant.metrics.QueryMetricsService;
 import com.advansys.legal_ai_assistant.service.AgentOrchestratorService;
 import com.advansys.legal_ai_assistant.util.AuthenticationHelper;
@@ -56,7 +57,7 @@ public class ChatController {
             return Flux.just("{\"error\":\"Message cannot be empty\"}");
         }
 
-        return cachedChatService.streamChat(request.sessionId(), user.getId(), request.message())
+        return cachedChatService.streamChat(request.sessionId(), user.getId(), request.message(), parseLanguage(request.outputLanguage()))
             // SSE protocol treats bare newlines as event terminators, so any
             // newline in a chunk would break the SSE data field and lose content.
             // Encode newlines as a Unicode placeholder that the frontend decodes.
@@ -110,5 +111,14 @@ public class ChatController {
                    .replace("\n", "\\n")
                    .replace("\r", "\\r")
                    .replace("\t", "\\t");
+    }
+
+    private LanguageCode parseLanguage(String value) {
+        if (value == null || value.isBlank()) return null;
+        try {
+            return LanguageCode.valueOf(value.trim().toUpperCase());
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 }

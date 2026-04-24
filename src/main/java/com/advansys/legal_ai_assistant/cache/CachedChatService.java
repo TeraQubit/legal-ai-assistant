@@ -1,6 +1,7 @@
 package com.advansys.legal_ai_assistant.cache;
 
 import com.advansys.legal_ai_assistant.cache.model.ChatCacheEntry;
+import com.advansys.legal_ai_assistant.dto.LanguageCode;
 import com.advansys.legal_ai_assistant.service.AgentOrchestratorService;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -77,6 +78,56 @@ public class CachedChatService {
                     );
                     cacheService.put(CacheNames.CHAT, cacheKey, entry, CHAT_TTL);
                     log.debug("Cached chat response for key {}", cacheKey);
+                }
+                if (recorded.compareAndSet(false, true)) {
+                    llmMetricsService.recordCall("unknown", "chat", sample, false, null);
+                }
+            })
+            .doOnError(error -> {
+                if (recorded.compareAndSet(false, true)) {
+                    llmMetricsService.recordCall("unknown", "chat", sample, true, error.getClass().getSimpleName());
+                }
+            })
+            .doFinally(signal -> clearMdcContext(clearCorrelationId));
+    }
+
+    public Flux<String> streamChat(String sessionId, UUID userId, String message, LanguageCode outputLanguage) {
+        if (outputLanguage == null) {
+            return streamChat(sessionId, userId, message);
+        }
+
+        boolean clearCorrelationId = ensureCorrelationId();
+        applyMdcContext(sessionId, userId == null ? null : userId.toString());
+
+        String normalized = normalize(message);
+        String messageHash = sha256(userId + ":" + sessionId + ":" + normalized + ":" + outputLanguage.name());
+        String cacheKey = userId + ":" + sessionId + ":" + messageHash;
+
+        Optional<ChatCacheEntry> cached = cacheService.get(CacheNames.CHAT, cacheKey, ChatCacheEntry.class);
+        if (cached.isPresent()) {
+            log.debug("Cache hit for bilingual chat message {}", cacheKey);
+            llmMetricsService.recordCacheHit("chat");
+            return Flux.just(cached.get().response());
+        }
+
+        llmMetricsService.recordCacheMiss("chat");
+
+        Timer.Sample sample = llmMetricsService.startTimer();
+        AtomicBoolean recorded = new AtomicBoolean(false);
+        StringBuilder responseBuilder = new StringBuilder();
+        return orchestratorService.streamRequest(sessionId, userId, message, outputLanguage)
+            .doOnNext(chunk -> {
+                if (chunk != null) responseBuilder.append(chunk);
+            })
+            .doOnComplete(() -> {
+                String response = responseBuilder.toString();
+                if (!response.isBlank()) {
+                    ChatCacheEntry entry = new ChatCacheEntry(
+                        messageHash, message, response,
+                        orchestratorService.getRouteForQuery(message).name(),
+                        0, Instant.now(), 1L
+                    );
+                    cacheService.put(CacheNames.CHAT, cacheKey, entry, CHAT_TTL);
                 }
                 if (recorded.compareAndSet(false, true)) {
                     llmMetricsService.recordCall("unknown", "chat", sample, false, null);

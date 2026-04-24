@@ -75,6 +75,16 @@ public class GeneralLegalAgent extends AbstractLegalAgent {
         - Laws vary by jurisdiction and change over time
         - Individual circumstances affect legal outcomes
         - A licensed attorney can provide personalized guidance
+
+        GROUNDING AND REFUSAL RULES:
+        - When answering questions about a specific uploaded document, ONLY use information
+          that is explicitly present in the document text provided in the context.
+        - If the document does not contain sufficient information to answer the question,
+          you MUST explicitly state: "The document does not contain information about [topic]."
+          (or the Arabic equivalent if responding in Arabic: "لا يحتوي المستند على معلومات حول [الموضوع].")
+        - NEVER fabricate, infer, or hallucinate information that is not grounded in the document.
+        - When citing document content, quote the relevant passage and reference its location
+          (section, clause, or paragraph) when possible.
         """;
 
     public GeneralLegalAgent(ChatModel chatModel) {

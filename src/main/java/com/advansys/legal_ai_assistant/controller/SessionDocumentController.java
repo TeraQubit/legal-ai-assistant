@@ -1,12 +1,20 @@
 package com.advansys.legal_ai_assistant.controller;
 
 import com.advansys.legal_ai_assistant.cache.CacheInvalidationService;
+import com.advansys.legal_ai_assistant.dto.BilingualSummaryResponse;
+import com.advansys.legal_ai_assistant.dto.DocumentClassification;
+import com.advansys.legal_ai_assistant.dto.DocumentType;
+import com.advansys.legal_ai_assistant.dto.LanguageCode;
+import com.advansys.legal_ai_assistant.dto.RiskReportResponse;
 import com.advansys.legal_ai_assistant.dto.SessionDocumentInfo;
 import com.advansys.legal_ai_assistant.dto.SessionDocumentUploadResponse;
 import com.advansys.legal_ai_assistant.model.SessionDocument;
 import com.advansys.legal_ai_assistant.metrics.QueryMetricsService;
+import com.advansys.legal_ai_assistant.service.BilingualRiskReportService;
+import com.advansys.legal_ai_assistant.service.BilingualSummaryService;
 import com.advansys.legal_ai_assistant.service.ExtractionStrategy;
 import com.advansys.legal_ai_assistant.service.SessionDocumentIngestionService;
+import com.advansys.legal_ai_assistant.service.SessionDocumentStore;
 import com.advansys.legal_ai_assistant.util.AuthenticationHelper;
 import com.advansys.legal_ai_assistant.util.SessionIdUtils;
 import java.time.Duration;
@@ -17,6 +25,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
@@ -33,15 +42,24 @@ public class SessionDocumentController {
     private final CacheInvalidationService cacheInvalidationService;
     private final AuthenticationHelper authenticationHelper;
     private final QueryMetricsService queryMetricsService;
+    private final BilingualSummaryService summaryService;
+    private final BilingualRiskReportService riskReportService;
+    private final SessionDocumentStore documentStore;
 
     public SessionDocumentController(SessionDocumentIngestionService ingestionService,
                                      CacheInvalidationService cacheInvalidationService,
                                      AuthenticationHelper authenticationHelper,
-                                     QueryMetricsService queryMetricsService) {
+                                     QueryMetricsService queryMetricsService,
+                                     BilingualSummaryService summaryService,
+                                     BilingualRiskReportService riskReportService,
+                                     SessionDocumentStore documentStore) {
         this.ingestionService = ingestionService;
         this.cacheInvalidationService = cacheInvalidationService;
         this.authenticationHelper = authenticationHelper;
         this.queryMetricsService = queryMetricsService;
+        this.summaryService = summaryService;
+        this.riskReportService = riskReportService;
+        this.documentStore = documentStore;
     }
 
     /**
@@ -224,5 +242,89 @@ public class SessionDocumentController {
             log.info("########## CLEAR SESSION DOCUMENTS FAILED ##########");
             return ResponseEntity.internalServerError().build();
         }
+    }
+
+    @PostMapping("/{documentId}/summary")
+    public ResponseEntity<BilingualSummaryResponse> generateSummary(
+            @PathVariable String documentId,
+            @RequestParam(value = "sessionId") String sessionId,
+            @RequestParam(value = "outputLanguage", defaultValue = "EN") LanguageCode outputLanguage) {
+
+        var user = authenticationHelper.requireCurrentUser();
+        String userSessionId = SessionIdUtils.buildUserSessionId(user.getId(), sessionId);
+
+        log.info("Summary request for document {} in {} (session {})", documentId, outputLanguage, userSessionId);
+
+        try {
+            BilingualSummaryResponse response = summaryService.generateSummary(
+                userSessionId, user.getId().toString(), documentId, outputLanguage);
+            queryMetricsService.recordBilingualSummary(outputLanguage.name());
+            return ResponseEntity.ok(response);
+        } catch (BilingualSummaryService.DocumentNotFoundException e) {
+            return ResponseEntity.notFound().build();
+        } catch (BilingualSummaryService.DocumentNotReadyException e) {
+            return ResponseEntity.status(409).build();
+        }
+    }
+
+    @PostMapping("/{documentId}/risks")
+    public ResponseEntity<RiskReportResponse> generateRiskReport(
+            @PathVariable String documentId,
+            @RequestParam(value = "sessionId") String sessionId,
+            @RequestParam(value = "outputLanguage", defaultValue = "EN") LanguageCode outputLanguage) {
+
+        var user = authenticationHelper.requireCurrentUser();
+        String userSessionId = SessionIdUtils.buildUserSessionId(user.getId(), sessionId);
+
+        log.info("Risk report request for document {} in {} (session {})", documentId, outputLanguage, userSessionId);
+
+        try {
+            RiskReportResponse response = riskReportService.generateRiskReport(
+                userSessionId, user.getId().toString(), documentId, outputLanguage);
+            queryMetricsService.recordBilingualRisk(outputLanguage.name());
+            return ResponseEntity.ok(response);
+        } catch (BilingualSummaryService.DocumentNotFoundException e) {
+            return ResponseEntity.notFound().build();
+        } catch (BilingualSummaryService.DocumentNotReadyException e) {
+            return ResponseEntity.status(409).build();
+        }
+    }
+
+    @PatchMapping("/{documentId}/classification")
+    public ResponseEntity<DocumentClassification> overrideClassification(
+            @PathVariable String documentId,
+            @RequestParam(value = "sessionId") String sessionId,
+            @RequestBody Map<String, String> body) {
+
+        var user = authenticationHelper.requireCurrentUser();
+        String userSessionId = SessionIdUtils.buildUserSessionId(user.getId(), sessionId);
+
+        String typeStr = body.get("documentType");
+        if (typeStr == null || typeStr.isBlank()) {
+            return ResponseEntity.badRequest().build();
+        }
+
+        DocumentType newType;
+        try {
+            newType = DocumentType.valueOf(typeStr.toUpperCase());
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().build();
+        }
+
+        SessionDocument document = documentStore.getDocument(userSessionId, user.getId().toString(), documentId);
+        if (document == null) {
+            return ResponseEntity.notFound().build();
+        }
+
+        document.setUserOverrideType(newType);
+        cacheInvalidationService.invalidateSummaryCaches(documentId);
+        cacheInvalidationService.invalidateRiskCaches(documentId);
+
+        DocumentClassification classification = DocumentClassification.of(
+            document.getDetectedLanguage(), document.effectiveType(),
+            document.getClassificationConfidence() != null ? document.getClassificationConfidence() : 0.0);
+
+        log.info("Classification overridden for document {}: type={}", documentId, newType);
+        return ResponseEntity.ok(classification);
     }
 }

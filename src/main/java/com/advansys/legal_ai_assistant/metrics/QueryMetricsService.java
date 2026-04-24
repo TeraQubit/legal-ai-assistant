@@ -70,4 +70,28 @@ public class QueryMetricsService {
         }
         return value;
     }
+
+    public void recordBilingualSummary(String language) {
+        Counter.builder("bilingual_summary_requests_total")
+            .description("Bilingual summary requests")
+            .tag("language", normalize(language, "EN"))
+            .register(meterRegistry)
+            .increment();
+    }
+
+    public void recordBilingualRisk(String language) {
+        Counter.builder("bilingual_risk_requests_total")
+            .description("Bilingual risk report requests")
+            .tag("language", normalize(language, "EN"))
+            .register(meterRegistry)
+            .increment();
+    }
+
+    public void recordDocumentClassification(String type, String language) {
+        Counter.builder("document_classification_total")
+            .description("Document classification events")
+            .tags("type", normalize(type, "OTHER"), "language", normalize(language, "EN"))
+            .register(meterRegistry)
+            .increment();
+    }
 }

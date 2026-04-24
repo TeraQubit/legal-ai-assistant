@@ -1,5 +1,7 @@
 package com.advansys.legal_ai_assistant.agent;
 
+import com.advansys.legal_ai_assistant.dto.LanguageCode;
+import com.advansys.legal_ai_assistant.prompt.LegalTerminologyGlossary;
 import com.advansys.legal_ai_assistant.prompt.ResponseFormatInstructions;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,12 +27,17 @@ public abstract class AbstractLegalAgent implements LegalAgent {
 
     @Override
     public AgentResponse process(String userInput, List<Message> conversationHistory) {
+        return process(userInput, conversationHistory, null);
+    }
+
+    public AgentResponse process(String userInput, List<Message> conversationHistory, LanguageCode outputLanguage) {
         log.info("[{}] ===== PROCESSING REQUEST (SYNC) =====", getName());
         log.info("[{}] Input: {}", getName(), truncate(userInput, 100));
         log.info("[{}] History size: {}", getName(), conversationHistory.size());
+        log.info("[{}] Output language: {}", getName(), outputLanguage != null ? outputLanguage : "default");
 
         try {
-            List<Message> messages = buildMessages(userInput, conversationHistory);
+            List<Message> messages = buildMessages(userInput, conversationHistory, outputLanguage);
             Prompt prompt = new Prompt(messages);
 
             log.info("[{}] Calling ChatModel with {} messages", getName(), messages.size());
@@ -88,9 +95,13 @@ public abstract class AbstractLegalAgent implements LegalAgent {
 
     @Override
     public Flux<String> processStream(String userInput, List<Message> conversationHistory) {
+        return processStream(userInput, conversationHistory, null);
+    }
+
+    public Flux<String> processStream(String userInput, List<Message> conversationHistory, LanguageCode outputLanguage) {
         log.info("[{}] Starting streaming request: {}", getName(), truncate(userInput, 100));
 
-        List<Message> messages = buildMessages(userInput, conversationHistory);
+        List<Message> messages = buildMessages(userInput, conversationHistory, outputLanguage);
         Prompt prompt = new Prompt(messages);
 
         log.info("[{}] Stream - Message count: {}", getName(), messages.size());
@@ -183,9 +194,17 @@ public abstract class AbstractLegalAgent implements LegalAgent {
     }
 
     protected List<Message> buildMessages(String userInput, List<Message> conversationHistory) {
+        return buildMessages(userInput, conversationHistory, null);
+    }
+
+    protected List<Message> buildMessages(String userInput, List<Message> conversationHistory, LanguageCode outputLanguage) {
         List<Message> messages = new ArrayList<>();
         messages.add(new SystemMessage(getSystemPrompt()));
         messages.add(new SystemMessage(ResponseFormatInstructions.getFormatInstructions(getAgentType())));
+        if (outputLanguage != null) {
+            messages.add(new SystemMessage(ResponseFormatInstructions.getLanguageDirective(outputLanguage)));
+            messages.add(new SystemMessage(LegalTerminologyGlossary.formatAsSystemPrompt()));
+        }
         messages.addAll(conversationHistory);
         messages.add(new UserMessage(userInput));
         return messages;

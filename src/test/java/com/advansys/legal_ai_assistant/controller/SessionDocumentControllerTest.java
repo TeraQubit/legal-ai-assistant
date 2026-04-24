@@ -7,7 +7,10 @@ import com.advansys.legal_ai_assistant.model.SessionDocument;
 import com.advansys.legal_ai_assistant.model.User;
 import com.advansys.legal_ai_assistant.metrics.QueryMetricsService;
 import com.advansys.legal_ai_assistant.security.JwtAuthenticationFilter;
+import com.advansys.legal_ai_assistant.service.BilingualRiskReportService;
+import com.advansys.legal_ai_assistant.service.BilingualSummaryService;
 import com.advansys.legal_ai_assistant.service.SessionDocumentIngestionService;
+import com.advansys.legal_ai_assistant.service.SessionDocumentStore;
 import com.advansys.legal_ai_assistant.cache.CacheInvalidationService;
 import com.advansys.legal_ai_assistant.util.AuthenticationHelper;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -53,6 +56,15 @@ class SessionDocumentControllerTest {
 
     @MockBean
     private QueryMetricsService queryMetricsService;
+
+    @MockBean
+    private BilingualSummaryService summaryService;
+
+    @MockBean
+    private BilingualRiskReportService riskReportService;
+
+    @MockBean
+    private SessionDocumentStore documentStore;
 
     private User testUser;
 

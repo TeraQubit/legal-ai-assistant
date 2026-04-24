@@ -41,6 +41,12 @@ class SessionDocumentIngestionServiceTest {
     @Mock
     private EmbeddingModel embeddingModel;
 
+    @Mock
+    private LanguageDetectionService languageDetectionService;
+
+    @Mock
+    private DocumentClassificationService documentClassificationService;
+
     private SessionDocumentIngestionService ingestionService;
 
     @BeforeEach
@@ -51,6 +57,8 @@ class SessionDocumentIngestionServiceTest {
             hybridOCRService,
             chunkingService,
             embeddingModel,
+            languageDetectionService,
+            documentClassificationService,
             5,  // maxDocsPerSession
             26214400  // maxFileSize (25MB)
         );

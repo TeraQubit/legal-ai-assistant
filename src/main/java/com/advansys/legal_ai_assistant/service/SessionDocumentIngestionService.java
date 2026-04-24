@@ -1,5 +1,7 @@
 package com.advansys.legal_ai_assistant.service;
 
+import com.advansys.legal_ai_assistant.dto.DocumentClassification;
+import com.advansys.legal_ai_assistant.dto.LanguageCode;
 import com.advansys.legal_ai_assistant.model.ProcessingStatus;
 import com.advansys.legal_ai_assistant.model.SessionDocument;
 import com.advansys.legal_ai_assistant.model.SessionDocumentChunk;
@@ -39,6 +41,8 @@ public class SessionDocumentIngestionService {
     private final HybridOCRService hybridOCRService;
     private final ChunkingService chunkingService;
     private final EmbeddingModel embeddingModel;
+    private final LanguageDetectionService languageDetectionService;
+    private final DocumentClassificationService documentClassificationService;
     private final int maxDocsPerSession;
     private final long maxFileSize;
 
@@ -48,6 +52,8 @@ public class SessionDocumentIngestionService {
             HybridOCRService hybridOCRService,
             ChunkingService chunkingService,
             EmbeddingModel embeddingModel,
+            LanguageDetectionService languageDetectionService,
+            DocumentClassificationService documentClassificationService,
             @Value("${legal.session-documents.max-per-session:5}") int maxDocsPerSession,
             @Value("${legal.session-documents.max-size:26214400}") long maxFileSize) {
         this.documentStore = documentStore;
@@ -55,6 +61,8 @@ public class SessionDocumentIngestionService {
         this.hybridOCRService = hybridOCRService;
         this.chunkingService = chunkingService;
         this.embeddingModel = embeddingModel;
+        this.languageDetectionService = languageDetectionService;
+        this.documentClassificationService = documentClassificationService;
         this.maxDocsPerSession = maxDocsPerSession;
         this.maxFileSize = maxFileSize;
     }
@@ -160,6 +168,31 @@ public class SessionDocumentIngestionService {
             log.info("========== EXTRACTED TEXT CONTENT (END) ==========");
 
             document.setExtractedText(extractedText);
+
+            // Detect language and classify document type
+            try {
+                LanguageCode detectedLang = languageDetectionService.detect(extractedText);
+                document.setDetectedLanguage(detectedLang);
+
+                DocumentClassification classification = documentClassificationService.classify(extractedText, detectedLang);
+                document.setDetectedType(classification.detectedType());
+                document.setClassificationConfidence(classification.confidence());
+                log.info("Document classified: language={}, type={}, confidence={}",
+                    detectedLang, classification.detectedType(), classification.confidence());
+            } catch (Exception e) {
+                log.warn("Document classification failed, defaulting to EN/OTHER: {}", e.getMessage());
+                document.setDetectedLanguage(LanguageCode.EN);
+                document.setDetectedType(com.advansys.legal_ai_assistant.dto.DocumentType.OTHER);
+                document.setClassificationConfidence(0.0);
+            }
+
+            // Estimate OCR confidence based on extraction method
+            double ocrConfidence = estimateOcrConfidence(extractionResult.extractionMethod(), extractedText);
+            document.setOcrConfidence(ocrConfidence);
+            if (ocrConfidence < 0.75) {
+                log.warn("Low OCR confidence ({}) for document {} — extracted text quality may be poor",
+                    ocrConfidence, document.getId());
+            }
 
             // Save markdown file for PDF documents extracted via AI
             if (isPdfFile(file.getContentType()) && isAiExtractionMethod(extractionResult.extractionMethod())) {
@@ -471,5 +504,21 @@ public class SessionDocumentIngestionService {
             method.equals("claude") || 
             method.equals("openai")
         );
+    }
+
+    private double estimateOcrConfidence(String extractionMethod, String text) {
+        if (isAiExtractionMethod(extractionMethod)) {
+            return 0.95; // AI extraction is high quality
+        }
+        if ("tika".equalsIgnoreCase(extractionMethod)) {
+            // Heuristic: check for garbled text indicators
+            if (text == null || text.isBlank()) return 0.0;
+            long controlChars = text.chars().filter(c -> c < 32 && c != '\n' && c != '\r' && c != '\t').count();
+            double ratio = (double) controlChars / text.length();
+            if (ratio > 0.05) return 0.5;
+            if (ratio > 0.01) return 0.7;
+            return 0.85;
+        }
+        return 0.8; // default
     }
 }

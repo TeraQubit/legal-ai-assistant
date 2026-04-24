@@ -20,6 +20,9 @@ class ChatApp {
         this.dragOverlay = document.getElementById('drag-overlay');
         this.uploadedDocuments = new Map(); // documentId -> {fileName, status}
 
+        // Bilingual state
+        this.outputLanguage = localStorage.getItem('outputLanguage') || 'EN';
+
         // T003: Configure DOMPurify with explicit allowlist
         this.DOMPURIFY_CONFIG = {
             ALLOWED_TAGS: [
@@ -30,11 +33,12 @@ class ChatApp {
                 'em', 'strong', 'a', 'hr', 'br', 'img',
                 'span', 'div', 'del', 'sup', 'sub',
                 'input', // for GFM task list checkboxes
-                'dl', 'dt', 'dd' // definition lists
+                'dl', 'dt', 'dd', // definition lists
+                'bdi' // bidirectional isolation for bilingual content
             ],
             ALLOWED_ATTR: [
                 'href', 'src', 'alt', 'title', 'class', 'id', 'target',
-                'rel', 'type', 'checked', 'disabled'
+                'rel', 'type', 'checked', 'disabled', 'dir'
             ],
             FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'form', 'style', 'textarea', 'select', 'button'],
             FORBID_ATTR: [
@@ -90,6 +94,7 @@ class ChatApp {
         this.checkSessionStatus();
         this.loadUserInfo();
         this.initFileUpload();
+        this.initLanguageToggle();
         this.loadConversationHistory();
         this.loadSessionDocuments();
     }
@@ -157,6 +162,45 @@ class ChatApp {
             this.dragOverlay.classList.remove('active');
             this.handleFileSelect(e.dataTransfer.files);
         });
+    }
+
+    initLanguageToggle() {
+        // Create language toggle in the chat header
+        const chatHeader = document.querySelector('.chat-header');
+        if (!chatHeader) return;
+
+        const toggle = document.createElement('div');
+        toggle.className = 'language-toggle';
+        toggle.innerHTML = `
+            <span class="lang-option ${this.outputLanguage === 'EN' ? 'active' : ''}" data-lang="EN">EN</span>
+            <span class="lang-option ${this.outputLanguage === 'AR' ? 'active' : ''}" data-lang="AR">AR</span>
+        `;
+        chatHeader.appendChild(toggle);
+
+        toggle.addEventListener('click', (e) => {
+            const langOption = e.target.closest('.lang-option');
+            if (!langOption) return;
+            const lang = langOption.dataset.lang;
+            if (lang === this.outputLanguage) return;
+
+            this.outputLanguage = lang;
+            localStorage.setItem('outputLanguage', lang);
+
+            toggle.querySelectorAll('.lang-option').forEach(opt => opt.classList.remove('active'));
+            langOption.classList.add('active');
+
+            // Toggle RTL on the messages container for new messages
+            if (lang === 'AR') {
+                this.messagesContainer.classList.add('rtl');
+            } else {
+                this.messagesContainer.classList.remove('rtl');
+            }
+        });
+
+        // Apply initial RTL state
+        if (this.outputLanguage === 'AR') {
+            this.messagesContainer.classList.add('rtl');
+        }
     }
 
     handleUnauthorized(response) {
@@ -252,9 +296,11 @@ class ChatApp {
             if (response.ok && result.status !== 'FAILED') {
                 this.uploadedDocuments.set(result.documentId, {
                     fileName: result.fileName,
-                    status: result.status
+                    status: result.status,
+                    classification: result.classification || null,
+                    ocrConfidence: result.ocrConfidence || null
                 });
-                this.addFilePreview(result.documentId, result.fileName, 'completed');
+                this.addFilePreview(result.documentId, result.fileName, 'completed', result.classification, result.ocrConfidence);
                 this.showUploadSuccess(result.fileName);
             } else {
                 this.showFileError(file.name, result.message || 'Upload failed');
@@ -265,23 +311,66 @@ class ChatApp {
         }
     }
 
-    addFilePreview(documentId, fileName, status) {
+    addFilePreview(documentId, fileName, status, classification, ocrConfidence) {
         const preview = document.createElement('div');
         preview.className = 'file-preview-item ' + status;
         preview.dataset.documentId = documentId;
+
+        let classificationHtml = '';
+        if (classification && status === 'completed') {
+            const lang = classification.detectedLanguage || '';
+            const type = classification.detectedType || 'OTHER';
+            const conf = classification.confidence != null ? Math.round(classification.confidence * 100) + '%' : '';
+            classificationHtml = `
+                <span class="classification-pill">
+                    ${lang ? `<span class="lang-badge">${this.escapeHtml(lang)}</span>` : ''}
+                    <span class="type-label">${this.escapeHtml(type)}</span>
+                    ${conf ? `<span class="conf-label">${conf}</span>` : ''}
+                </span>
+                <select class="type-override-select" title="Change document type">
+                    <option value="" disabled selected>Change type</option>
+                    <option value="INVESTMENT">Investment</option>
+                    <option value="CONTRACT">Contract</option>
+                    <option value="NDA">NDA</option>
+                    <option value="OTHER">Other</option>
+                </select>
+            `;
+        }
+
+        let ocrWarningHtml = '';
+        if (ocrConfidence != null && ocrConfidence < 0.75 && status === 'completed') {
+            ocrWarningHtml = `<span class="banner-unsupported-type" style="font-size:0.75em;margin-left:4px">⚠ Low OCR quality</span>`;
+        }
         preview.innerHTML = `
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
                 <polyline points="14 2 14 8 20 8"></polyline>
             </svg>
             <span class="file-name">${this.escapeHtml(fileName)}</span>
+            ${classificationHtml}
+            ${ocrWarningHtml}
             ${status === 'uploading' ? '<span class="upload-spinner"></span>' : ''}
-            ${status === 'completed' ? `<button class="remove-file" title="Remove file">&times;</button>` : ''}
+            ${status === 'completed' ? `
+                <button class="doc-action-btn summary-btn" title="Generate Summary">Summary</button>
+                <button class="doc-action-btn risks-btn" title="Analyze Risks">Risks</button>
+                <button class="remove-file" title="Remove file">&times;</button>
+            ` : ''}
         `;
 
         if (status === 'completed') {
             const removeBtn = preview.querySelector('.remove-file');
             removeBtn.addEventListener('click', () => this.removeDocument(documentId));
+
+            const summaryBtn = preview.querySelector('.summary-btn');
+            summaryBtn.addEventListener('click', () => this.requestDocumentSummary(documentId));
+
+            const risksBtn = preview.querySelector('.risks-btn');
+            risksBtn.addEventListener('click', () => this.requestDocumentRisks(documentId));
+
+            const typeSelect = preview.querySelector('.type-override-select');
+            if (typeSelect) {
+                typeSelect.addEventListener('change', (e) => this.overrideDocumentType(documentId, e.target.value, preview));
+            }
         }
 
         this.uploadedFilesContainer.appendChild(preview);
@@ -350,6 +439,89 @@ class ChatApp {
     showUploadSuccess(fileName) {
         this.updateAgentIndicator(`Uploaded: ${fileName}`, 'success');
         setTimeout(() => this.updateAgentIndicator('Ready', ''), 3000);
+    }
+
+    async requestDocumentSummary(documentId) {
+        this.updateAgentIndicator('Generating summary...', '');
+        try {
+            const response = await fetch(
+                `/api/session/documents/${encodeURIComponent(documentId)}/summary?sessionId=${encodeURIComponent(this.sessionId)}&outputLanguage=${this.outputLanguage}`,
+                { method: 'POST' }
+            );
+            if (this.handleUnauthorized(response)) return;
+            if (response.status === 404) {
+                this.addAssistantMessage('Document not found.');
+                return;
+            }
+            if (response.status === 409) {
+                this.addAssistantMessage('Document is still being processed. Please wait and try again.');
+                return;
+            }
+            const result = await response.json();
+            let content = '';
+            if (result.bannerMessage) {
+                content += `<div class="banner-unsupported-type">${this.escapeHtml(result.bannerMessage)}</div>\n\n`;
+            }
+            content += result.markdown || 'Summary generated successfully.';
+            this.addAssistantMessage(content);
+        } catch (error) {
+            this.addAssistantMessage('Failed to generate summary: ' + error.message);
+        } finally {
+            this.updateAgentIndicator('Ready', '');
+        }
+    }
+
+    async requestDocumentRisks(documentId) {
+        this.updateAgentIndicator('Analyzing risks...', '');
+        try {
+            const response = await fetch(
+                `/api/session/documents/${encodeURIComponent(documentId)}/risks?sessionId=${encodeURIComponent(this.sessionId)}&outputLanguage=${this.outputLanguage}`,
+                { method: 'POST' }
+            );
+            if (this.handleUnauthorized(response)) return;
+            if (response.status === 404) {
+                this.addAssistantMessage('Document not found.');
+                return;
+            }
+            if (response.status === 409) {
+                this.addAssistantMessage('Document is still being processed. Please wait and try again.');
+                return;
+            }
+            const result = await response.json();
+            let content = '';
+            if (result.bannerMessage) {
+                content += `<div class="banner-unsupported-type">${this.escapeHtml(result.bannerMessage)}</div>\n\n`;
+            }
+            content += result.markdown || 'Risk report generated successfully.';
+            this.addAssistantMessage(content);
+        } catch (error) {
+            this.addAssistantMessage('Failed to generate risk report: ' + error.message);
+        } finally {
+            this.updateAgentIndicator('Ready', '');
+        }
+    }
+
+    async overrideDocumentType(documentId, newType, previewElement) {
+        try {
+            const response = await fetch(
+                `/api/session/documents/${encodeURIComponent(documentId)}/classification?sessionId=${encodeURIComponent(this.sessionId)}`,
+                {
+                    method: 'PATCH',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ overrideType: newType })
+                }
+            );
+            if (this.handleUnauthorized(response)) return;
+            if (response.ok) {
+                const result = await response.json();
+                const typeLabel = previewElement.querySelector('.type-label');
+                if (typeLabel) typeLabel.textContent = newType;
+                this.updateAgentIndicator(`Type changed to ${newType}`, 'success');
+                setTimeout(() => this.updateAgentIndicator('Ready', ''), 2000);
+            }
+        } catch (error) {
+            this.updateAgentIndicator('Failed to update type', 'error');
+        }
     }
 
     getOrCreateSessionId() {
@@ -472,7 +644,8 @@ class ChatApp {
                 },
                 body: JSON.stringify({
                     message: message,
-                    sessionId: this.sessionId
+                    sessionId: this.sessionId,
+                    outputLanguage: this.outputLanguage
                 })
             });
 

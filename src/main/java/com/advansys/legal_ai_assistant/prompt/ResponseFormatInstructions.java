@@ -1,6 +1,7 @@
 package com.advansys.legal_ai_assistant.prompt;
 
 import com.advansys.legal_ai_assistant.agent.AgentType;
+import com.advansys.legal_ai_assistant.dto.LanguageCode;
 
 /**
  * Centralized formatting instructions for AI agent responses.
@@ -317,5 +318,27 @@ public final class ResponseFormatInstructions {
      */
     public static String getSynthesizerInstructions() {
         return SYNTHESIZER_FORMAT;
+    }
+
+    public static String getLanguageDirective(LanguageCode outputLanguage) {
+        if (outputLanguage == null || outputLanguage == LanguageCode.EN) {
+            return """
+                
+                ## Output Language Directive
+                
+                Respond entirely in English. Use the legal terminology glossary for accuracy.
+                When quoting Arabic source text, preserve the original Arabic within <bdi> tags.
+                """;
+        }
+        return """
+            
+            ## Output Language Directive
+            
+            Respond entirely in Arabic (العربية). Use right-to-left text direction conventions.
+            Use the legal terminology glossary provided for standardized Arabic legal terms.
+            When quoting English source text, preserve the original English within <bdi> tags
+            so the browser bidirectional algorithm renders it correctly in RTL context.
+            Numeric values, dates, and currency amounts must remain in their original format.
+            """;
     }
 }

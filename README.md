@@ -242,6 +242,18 @@ curl -H "Authorization: Bearer $TOKEN" \
 | GET | `/api/contracts/comparison/{jobId}/status` | Poll comparison status |
 | GET | `/api/contracts/comparison/session` | List comparison jobs for session |
 
+### Bilingual Document Analysis API
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| POST | `/api/session/documents/{id}/summary?outputLanguage=EN\|AR` | Generate bilingual document summary |
+| POST | `/api/session/documents/{id}/risks?outputLanguage=EN\|AR` | Generate bilingual risk report |
+| PATCH | `/api/session/documents/{id}/classification` | Override document type classification |
+
+All bilingual endpoints accept an `outputLanguage` query parameter (`EN` or `AR`, default `EN`). The chat streaming endpoint also accepts `outputLanguage` in the request body to get bilingual Q&A responses.
+
+The **Language Toggle** in the chat UI switches between English and Arabic output. The toggle persists across sessions via `localStorage`.
+
 ### Example: Stream Chat Request
 
 ```bash

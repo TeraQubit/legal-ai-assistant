@@ -22,6 +22,24 @@ public class CacheInvalidationService {
         cacheService.evictByPattern(CacheNames.ANALYSIS, documentId + ":*");
         cacheService.evictByPattern(CacheNames.EMBEDDING, documentId + ":*");
         cacheService.evictByPattern(CacheNames.DOCUMENT, documentId + ":*");
+        invalidateSummaryCaches(documentId);
+        invalidateRiskCaches(documentId);
         log.debug("Invalidated caches for document {}", documentId);
+    }
+
+    public void invalidateSummaryCaches(String documentId) {
+        if (documentId == null || documentId.isBlank()) {
+            return;
+        }
+        cacheService.evictByPattern(CacheNames.ANALYSIS, "summary:" + documentId + ":*");
+        log.debug("Invalidated summary caches for document {}", documentId);
+    }
+
+    public void invalidateRiskCaches(String documentId) {
+        if (documentId == null || documentId.isBlank()) {
+            return;
+        }
+        cacheService.evictByPattern(CacheNames.ANALYSIS, "risks:" + documentId + ":*");
+        log.debug("Invalidated risk caches for document {}", documentId);
     }
 }
